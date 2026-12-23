@@ -3,3 +3,6 @@ node_modules/
 .nosrc/shots/
 **/.nosrc/build/
 **/.nosrc/shots/
+experiments/langbench/inputs/
+experiments/langbench/out/
+experiments/langbench/results-[0-9]*.json
