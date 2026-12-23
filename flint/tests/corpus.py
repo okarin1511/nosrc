@@ -1,0 +1,42 @@
+"""Compiles every Python/Codon program the benchmark produced with flintc and checks its output.
+
+Usage: python3 flint/tests/corpus.py [substring-filter]
+"""
+import glob
+import os
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BENCH = os.path.join(ROOT, "experiments", "langbench")
+FLINTC = os.path.join(ROOT, "flint", "flintc.py")
+only = sys.argv[1] if len(sys.argv) > 1 else ""
+
+passed = 0
+dirs = sorted(glob.glob(os.path.join(BENCH, "out", "*-python-*")) + glob.glob(os.path.join(BENCH, "out", "*-codon-*")))
+dirs = [d for d in dirs if only in d]
+for d in dirs:
+    name = os.path.basename(d)
+    task = name.split("-")[0]
+    exe = os.path.join(d, "flint_prog")
+    t0 = time.time()
+    r = subprocess.run([sys.executable, FLINTC, "build", os.path.join(d, "main.py"), "-o", exe],
+                       capture_output=True, text=True)
+    ct = time.time() - t0
+    if r.returncode != 0:
+        lines = [l for l in r.stderr.splitlines() if l.strip()]
+        sys.stdout.write(f"COMPILE {name}: {' | '.join(lines[-3:])[:300]}\n")
+        continue
+    with open(os.path.join(BENCH, "inputs", task + ".in")) as f:
+        t1 = time.time()
+        p = subprocess.run([exe], stdin=f, capture_output=True, text=True, timeout=60)
+        rt = time.time() - t1
+    want = open(os.path.join(BENCH, "inputs", task + ".out")).read().strip()
+    got = p.stdout.strip()
+    if got == want:
+        passed += 1
+        sys.stdout.write(f"PASS    {name}  compile {ct:.2f}s  run {rt * 1000:.0f}ms\n")
+    else:
+        sys.stdout.write(f"WRONG   {name}: {(got or p.stderr)[:160]!r}\n")
+sys.stdout.write(f"\n{passed}/{len(dirs)} pass\n")

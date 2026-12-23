@@ -1,0 +1,953 @@
+// Flint runtime. Every compiled Flint program includes this one header.
+// Containers are handles (a pointer to shared storage), so assignment aliases
+// exactly like Python. Memory is never freed: Flint v0 targets short-lived
+// programs, and skipping frees is part of why it is fast.
+#pragma once
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <initializer_list>
+#include <numeric>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+#include <pthread.h>
+#include <unistd.h>
+
+using i64 = int64_t;
+constexpr i64 NOARG = INT64_MIN;  // an omitted slice bound
+
+// Flint never frees, so small allocations are a pointer bump from 64 MB chunks.
+inline char* g_bump = nullptr;
+inline size_t g_left = 0;
+inline void* bump(size_t n) {
+  n = (n + 15) & ~(size_t)15;
+  if (n > (1 << 20)) return malloc(n);
+  if (n > g_left) { g_left = (size_t)64 << 20; g_bump = (char*)malloc(g_left); }
+  void* p = g_bump;
+  g_bump += n;
+  g_left -= n;
+  return p;
+}
+template <class T> struct Bump {
+  using value_type = T;
+  Bump() = default;
+  template <class U> Bump(const Bump<U>&) {}
+  T* allocate(size_t n) { return (T*)bump(n * sizeof(T)); }
+  void deallocate(T* p, size_t n) { if (n * sizeof(T) > (1 << 20)) free(p); }
+  template <class U> bool operator==(const Bump<U>&) const { return true; }
+  template <class U> bool operator!=(const Bump<U>&) const { return false; }
+};
+template <class T> using Vec = std::vector<T, Bump<T>>;
+template <class T, class... A> T* make(A&&... a) { return new (bump(sizeof(T))) T(std::forward<A>(a)...); }
+
+// ---------- output
+
+inline std::string g_out;
+inline void flush_out() {
+  if (!g_out.empty()) { fwrite(g_out.data(), 1, g_out.size(), stdout); g_out.clear(); }
+  fflush(stdout);
+}
+inline void maybe_flush() { if (g_out.size() > (1 << 16)) flush_out(); }
+
+[[noreturn]] inline void die(const char* kind, const char* msg) {
+  flush_out();
+  fprintf(stderr, "%s: %s\n", kind, msg);
+  exit(1);
+}
+[[noreturn]] inline void sys_exit(i64 code = 0) { flush_out(); exit((int)code); }
+
+// ---------- strings: byte strings, views into memory that is never freed
+
+struct Str {
+  const char* p = "";
+  i64 n = 0;
+  Str() = default;
+  constexpr Str(const char* s, i64 len) : p(s), n(len) {}
+};
+inline Str mkstr(const std::string& s) {
+  char* m = (char*)bump(s.size() + 1);
+  memcpy(m, s.data(), s.size());
+  m[s.size()] = 0;
+  return Str(m, (i64)s.size());
+}
+inline bool operator==(Str a, Str b) { return a.n == b.n && (a.p == b.p || memcmp(a.p, b.p, a.n) == 0); }
+inline bool operator!=(Str a, Str b) { return !(a == b); }
+inline int scmp(Str a, Str b) {
+  int c = memcmp(a.p, b.p, (size_t)std::min(a.n, b.n));
+  return c ? c : (a.n < b.n ? -1 : a.n > b.n ? 1 : 0);
+}
+inline bool operator<(Str a, Str b) { return scmp(a, b) < 0; }
+inline bool operator>(Str a, Str b) { return scmp(a, b) > 0; }
+inline bool operator<=(Str a, Str b) { return scmp(a, b) <= 0; }
+inline bool operator>=(Str a, Str b) { return scmp(a, b) >= 0; }
+
+struct CharTab { char t[256]; constexpr CharTab() : t() { for (int i = 0; i < 256; i++) t[i] = (char)i; } };
+inline constexpr CharTab g_ct{};
+inline Str ch1(unsigned char c) { return Str(g_ct.t + c, 1); }
+
+// ---------- hashing
+
+inline uint64_t mix(uint64_t x) {
+  x ^= x >> 33; x *= 0xff51afd7ed558ccdULL; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53ULL; x ^= x >> 33;
+  return x;
+}
+inline uint64_t fhash(i64 x) { return mix((uint64_t)x); }
+inline uint64_t fhash(bool x) { return mix(x); }
+inline uint64_t fhash(double x) { uint64_t u; memcpy(&u, &x, 8); return mix(u); }
+inline uint64_t fhash(Str s) {
+  uint64_t h = 0x9E3779B97F4A7C15ULL ^ (uint64_t)s.n;
+  i64 i = 0;
+  for (; i + 8 <= s.n; i += 8) { uint64_t w; memcpy(&w, s.p + i, 8); h = (h ^ w) * 0x100000001b3ULL; h ^= h >> 29; }
+  uint64_t w = 0;
+  memcpy(&w, s.p + i, (size_t)(s.n - i));
+  return mix((h ^ w) * 0x100000001b3ULL);
+}
+template <class... Ts> uint64_t fhash(const std::tuple<Ts...>& t) {
+  uint64_t h = 0;
+  std::apply([&](const auto&... x) { ((h = mix(h * 31 + fhash(x))), ...); }, t);
+  return h;
+}
+
+// ---------- list: List<bool> stores bytes so element references work
+
+template <class T> struct StoreT { using type = T; };
+template <> struct StoreT<bool> { using type = uint8_t; };
+template <class T> using Store = typename StoreT<T>::type;
+
+template <class T> struct List {
+  Vec<Store<T>>* v;
+  List() : v(make<Vec<Store<T>>>()) {}
+  List(std::initializer_list<T> xs) : v(make<Vec<Store<T>>>()) {
+    v->reserve(xs.size());
+    for (auto& x : xs) v->push_back(x);
+  }
+  i64 size() const { return (i64)v->size(); }
+  Store<T>& operator[](i64 i) const {
+    i64 n = (i64)v->size();
+    if (__builtin_expect((uint64_t)i >= (uint64_t)n, 0)) {
+      if (i < 0 && i + n >= 0) i += n;
+      else die("IndexError", "list index out of range");
+    }
+    return (*v)[i];
+  }
+  void append(const T& x) const { v->push_back(x); }
+  T pop() const {
+    if (v->empty()) die("IndexError", "pop from empty list");
+    T x = v->back();
+    v->pop_back();
+    return x;
+  }
+  T pop(i64 i) const {
+    T x = (*this)[i];
+    v->erase(v->begin() + (i < 0 ? i + size() : i));
+    return x;
+  }
+  void del(i64 i) const { pop(i); }
+  void insert(i64 i, const T& x) const {
+    i64 n = size();
+    if (i < 0) i = std::max<i64>(0, i + n);
+    v->insert(v->begin() + std::min(i, n), x);
+  }
+  void extend(const List& o) const { auto c = *o.v; v->insert(v->end(), c.begin(), c.end()); }
+  void reverse() const { std::reverse(v->begin(), v->end()); }
+  void clear() const { v->clear(); }
+  List copy() const { List r; *r.v = *v; return r; }
+  i64 index(const T& x) const {
+    for (size_t i = 0; i < v->size(); i++) if ((T)(*v)[i] == x) return (i64)i;
+    die("ValueError", "value is not in list");
+  }
+  i64 count(const T& x) const { i64 c = 0; for (auto& y : *v) c += ((T)y == x); return c; }
+};
+template <class T> bool operator==(const List<T>& a, const List<T>& b) { return *a.v == *b.v; }
+template <class T> bool operator<(const List<T>& a, const List<T>& b) { return *a.v < *b.v; }
+
+template <class T> List<T> l_fill(i64 n, const T& x) { List<T> r; if (n > 0) r.v->assign((size_t)n, x); return r; }
+template <class T> List<T> l_mul(const List<T>& l, i64 n) {
+  List<T> r;
+  for (i64 i = 0; i < n; i++) r.v->insert(r.v->end(), l.v->begin(), l.v->end());
+  return r;
+}
+template <class T> List<T> l_add(const List<T>& a, const List<T>& b) {
+  List<T> r;
+  r.v->reserve(a.v->size() + b.v->size());
+  r.v->insert(r.v->end(), a.v->begin(), a.v->end());
+  r.v->insert(r.v->end(), b.v->begin(), b.v->end());
+  return r;
+}
+inline void norm_slice(i64 n, i64& lo, i64& hi, i64 step) {
+  if (step > 0) {
+    lo = lo == NOARG ? 0 : lo < 0 ? std::max<i64>(0, lo + n) : std::min(lo, n);
+    hi = hi == NOARG ? n : hi < 0 ? std::max<i64>(0, hi + n) : std::min(hi, n);
+  } else {
+    lo = lo == NOARG ? n - 1 : lo < 0 ? std::max<i64>(-1, lo + n) : std::min(lo, n - 1);
+    hi = hi == NOARG ? -1 : hi < 0 ? std::max<i64>(-1, hi + n) : std::min(hi, n - 1);
+  }
+}
+template <class T> List<T> l_slice(const List<T>& l, i64 lo, i64 hi, i64 step = 1) {
+  if (step == 0) die("ValueError", "slice step cannot be zero");
+  norm_slice(l.size(), lo, hi, step);
+  List<T> r;
+  if (step == 1) { if (hi > lo) r.v->assign(l.v->begin() + lo, l.v->begin() + hi); return r; }
+  for (i64 i = lo; step > 0 ? i < hi : i > hi; i += step) r.v->push_back((*l.v)[i]);
+  return r;
+}
+template <class T> void l_setslice(const List<T>& l, i64 lo, i64 hi, i64 step, const List<T>& src) {
+  auto data = *src.v;
+  if (step == 1) {
+    norm_slice(l.size(), lo, hi, 1);
+    if (hi < lo) hi = lo;
+    l.v->erase(l.v->begin() + lo, l.v->begin() + hi);
+    l.v->insert(l.v->begin() + lo, data.begin(), data.end());
+    return;
+  }
+  norm_slice(l.size(), lo, hi, step);
+  size_t j = 0;
+  for (i64 i = lo; step > 0 ? i < hi : i > hi; i += step, j++) {
+    if (j >= data.size()) die("ValueError", "attempt to assign sequence of wrong size to extended slice");
+    (*l.v)[i] = data[j];
+  }
+  if (j != data.size()) die("ValueError", "attempt to assign sequence of wrong size to extended slice");
+}
+template <class T> List<T> l_range(i64 a, i64 b, i64 s = 1) {
+  List<T> r;
+  for (i64 i = a; s > 0 ? i < b : i > b; i += s) r.v->push_back(i);
+  return r;
+}
+
+// ---------- dict: insertion-ordered entries plus an open-addressing index
+
+template <class V> V dflt() { return V(); }
+
+template <class K, class V> struct DictImpl {
+  Vec<K> keys;
+  std::vector<Store<V>> vals;
+  Vec<uint64_t> hashes;
+  Vec<uint8_t> dead;
+  Vec<int32_t> slots;
+  uint64_t mask = 7;
+  i64 live = 0;
+  DictImpl() { slots.assign(8, -1); }
+  i64 find(const K& k, uint64_t h) const {
+    uint64_t i = h & mask;
+    while (true) {
+      int32_t e = slots[i];
+      if (e < 0) return -1 - (i64)i;
+      if (hashes[e] == h && !dead[e] && keys[e] == k) return e;
+      i = (i + 1) & mask;
+    }
+  }
+  void rebuild(size_t ns) {
+    slots.assign(ns, -1);
+    mask = ns - 1;
+    for (size_t e = 0; e < keys.size(); e++) {
+      if (dead[e]) continue;
+      uint64_t i = hashes[e] & mask;
+      while (slots[i] >= 0) i = (i + 1) & mask;
+      slots[i] = (int32_t)e;
+    }
+  }
+  Store<V>& ref(const K& k) {
+    uint64_t h = fhash(k);
+    i64 r = find(k, h);
+    if (r >= 0) return vals[r];
+    if ((keys.size() + 1) * 4 > slots.size() * 3) { rebuild(slots.size() * 2); r = find(k, h); }
+    slots[-1 - r] = (int32_t)keys.size();
+    keys.push_back(k);
+    vals.push_back(dflt<V>());
+    hashes.push_back(h);
+    dead.push_back(0);
+    live++;
+    return vals.back();
+  }
+  bool erase(const K& k) {
+    i64 r = find(k, fhash(k));
+    if (r < 0) return false;
+    dead[r] = 1;
+    live--;
+    return true;
+  }
+};
+
+template <class K, class V> struct Dict {
+  DictImpl<K, V>* d;
+  Dict() : d(make<DictImpl<K, V>>()) {}
+  Dict(std::initializer_list<std::pair<K, V>> xs) : d(make<DictImpl<K, V>>()) { for (auto& [k, v] : xs) d->ref(k) = v; }
+  i64 size() const { return d->live; }
+  Store<V>& operator[](const K& k) const { return d->ref(k); }
+  bool has(const K& k) const { return d->find(k, fhash(k)) >= 0; }
+  V get(const K& k, const V& dv) const { i64 r = d->find(k, fhash(k)); return r >= 0 ? (V)d->vals[r] : dv; }
+  Store<V>& setdefault(const K& k, const V& dv) const {
+    i64 r = d->find(k, fhash(k));
+    if (r >= 0) return d->vals[r];
+    auto& x = d->ref(k);
+    x = dv;
+    return x;
+  }
+  V pop(const K& k) const {
+    i64 r = d->find(k, fhash(k));
+    if (r < 0) die("KeyError", "key not found");
+    V x = d->vals[r];
+    d->erase(k);
+    return x;
+  }
+  V pop(const K& k, const V& dv) const { return has(k) ? pop(k) : dv; }
+  void erase(const K& k) const { if (!d->erase(k)) die("KeyError", "key not found"); }
+  template <class F> void each(F f) const {
+    for (size_t e = 0; e < d->keys.size(); e++) if (!d->dead[e]) f(d->keys[e], d->vals[e]);
+  }
+  List<K> keys() const { List<K> r; r.v->reserve(d->live); each([&](const K& k, auto&) { r.v->push_back(k); }); return r; }
+  List<V> values() const { List<V> r; r.v->reserve(d->live); each([&](const K&, auto& v) { r.v->push_back(v); }); return r; }
+  List<std::tuple<K, V>> items() const {
+    List<std::tuple<K, V>> r;
+    r.v->reserve(d->live);
+    each([&](const K& k, auto& v) { r.v->push_back(std::tuple<K, V>(k, (V)v)); });
+    return r;
+  }
+  List<std::tuple<K, V>> most_common(i64 n = NOARG) const {
+    auto r = items();
+    std::stable_sort(r.v->begin(), r.v->end(), [](auto& a, auto& b) { return std::get<1>(a) > std::get<1>(b); });
+    if (n != NOARG && n < r.size()) r.v->resize((size_t)std::max<i64>(0, n));
+    return r;
+  }
+  void update(const Dict& o) const { o.each([&](const K& k, auto& v) { d->ref(k) = v; }); }
+  void clear() const { *d = DictImpl<K, V>(); }
+  Dict copy() const { Dict r; update_into(r); return r; }
+  void update_into(const Dict& r) const { each([&](const K& k, auto& v) { r.d->ref(k) = v; }); }
+};
+
+template <class T> struct Set {
+  Dict<T, bool> m;
+  Set() = default;
+  Set(std::initializer_list<T> xs) { for (auto& x : xs) m[x] = true; }
+  i64 size() const { return m.size(); }
+  void add(const T& x) const { m[x] = true; }
+  bool has(const T& x) const { return m.has(x); }
+  void discard(const T& x) const { m.d->erase(x); }
+  void remove(const T& x) const { m.erase(x); }
+  void update(const List<T>& xs) const { for (auto& x : *xs.v) m[x] = true; }
+  void clear() const { m.clear(); }
+  List<T> keys() const { return m.keys(); }
+};
+
+template <class T> struct Deque {
+  struct Impl { Vec<Store<T>> v; size_t head = 0; };
+  Impl* d;
+  Deque() : d(make<Impl>()) {}
+  i64 size() const { return (i64)(d->v.size() - d->head); }
+  void append(const T& x) const { d->v.push_back(x); }
+  void appendleft(const T& x) const {
+    if (d->head > 0) d->v[--d->head] = x;
+    else d->v.insert(d->v.begin(), x);
+  }
+  T popleft() const {
+    if (d->head >= d->v.size()) die("IndexError", "pop from an empty deque");
+    T x = d->v[d->head++];
+    if (d->head > 4096 && d->head * 2 > d->v.size()) { d->v.erase(d->v.begin(), d->v.begin() + d->head); d->head = 0; }
+    return x;
+  }
+  T pop() const {
+    if (d->head >= d->v.size()) die("IndexError", "pop from an empty deque");
+    T x = d->v.back();
+    d->v.pop_back();
+    return x;
+  }
+  Store<T>& operator[](i64 i) const {
+    i64 n = size();
+    if (i < 0) i += n;
+    if ((uint64_t)i >= (uint64_t)n) die("IndexError", "deque index out of range");
+    return d->v[d->head + i];
+  }
+};
+template <class T> Deque<T> deque_from(const List<T>& l) { Deque<T> r; r.d->v.assign(l.v->begin(), l.v->end()); return r; }
+
+template <class T> struct Iter {
+  List<T> l;
+  i64 i = 0;
+  T next() { if (i >= l.size()) die("StopIteration", "iterator is exhausted"); return (*l.v)[i++]; }
+};
+
+// ---------- len, truthiness, membership
+
+inline i64 len(Str s) { return s.n; }
+template <class T> i64 len(const List<T>& x) { return x.size(); }
+template <class K, class V> i64 len(const Dict<K, V>& x) { return x.size(); }
+template <class T> i64 len(const Set<T>& x) { return x.size(); }
+template <class T> i64 len(const Deque<T>& x) { return x.size(); }
+template <class... Ts> i64 len(const std::tuple<Ts...>&) { return sizeof...(Ts); }
+
+inline bool truthy(bool x) { return x; }
+inline bool truthy(uint8_t x) { return x; }
+inline bool truthy(i64 x) { return x != 0; }
+inline bool truthy(double x) { return x != 0; }
+inline bool truthy(Str s) { return s.n > 0; }
+template <class T> bool truthy(const T& x) { return len(x) > 0; }
+
+inline bool contains(Str s, Str sub) {
+  if (sub.n == 0) return true;
+  return memmem(s.p, (size_t)s.n, sub.p, (size_t)sub.n) != nullptr;
+}
+template <class T, class U> bool contains(const List<T>& l, const U& x) {
+  for (auto& y : *l.v) if ((T)y == x) return true;
+  return false;
+}
+template <class K, class V, class U> bool contains(const Dict<K, V>& d, const U& x) { return d.has(x); }
+template <class T, class U> bool contains(const Set<T>& s, const U& x) { return s.has(x); }
+template <class T, class U> bool contains(const Deque<T>& q, const U& x) {
+  for (size_t i = q.d->head; i < q.d->v.size(); i++) if ((T)q.d->v[i] == x) return true;
+  return false;
+}
+
+// ---------- numbers
+
+inline i64 fdiv(i64 a, i64 b) {
+  if (b == 0) die("ZeroDivisionError", "integer division or modulo by zero");
+  i64 q = a / b;
+  if ((a % b != 0) && ((a < 0) != (b < 0))) q--;
+  return q;
+}
+inline i64 fmod_(i64 a, i64 b) {
+  if (b == 0) die("ZeroDivisionError", "integer division or modulo by zero");
+  i64 r = a % b;
+  if (r != 0 && ((r < 0) != (b < 0))) r += b;
+  return r;
+}
+inline i64 fmod_c(i64 a, i64 d) { i64 r = a % d; return r + ((r >> 63) & d); }
+inline i64 fdiv_c(i64 a, i64 d) { i64 q = a / d; return q - ((a % d) < 0); }
+inline double fdiv(double a, double b) { return std::floor(a / b); }
+inline double fmod_(double a, double b) {
+  double r = std::fmod(a, b);
+  if (r != 0 && ((r < 0) != (b < 0))) r += b;
+  return r;
+}
+inline double tdiv(double a, double b) {
+  if (b == 0) die("ZeroDivisionError", "division by zero");
+  return a / b;
+}
+inline i64 ipow(i64 b, i64 e) {
+  if (e < 0) die("ValueError", "negative integer exponent: use a float base");
+  i64 r = 1;
+  while (e) { if (e & 1) r *= b; b *= b; e >>= 1; }
+  return r;
+}
+inline i64 ipow(i64 b, i64 e, i64 m) {
+  i64 r = 1 % m;
+  b = fmod_(b, m);
+  while (e) { if (e & 1) r = (i64)((__int128)r * b % m); b = (i64)((__int128)b * b % m); e >>= 1; }
+  return r;
+}
+inline i64 isqrt(i64 n) {
+  i64 r = (i64)std::sqrt((double)n);
+  while (r * r > n) r--;
+  while ((r + 1) * (r + 1) <= n) r++;
+  return r;
+}
+inline i64 round_(double x) { return (i64)std::nearbyint(x); }
+inline double round_(double x, i64 n) { double p = std::pow(10.0, (double)n); return std::nearbyint(x * p) / p; }
+inline i64 iabs(i64 x) { return x < 0 ? -x : x; }
+inline double iabs(double x) { return std::fabs(x); }
+
+// ---------- str(), print and repr
+
+inline void put(std::string& o, Str s) { o.append(s.p, (size_t)s.n); }
+inline void put(std::string& o, i64 x) { char b[24]; auto r = std::to_chars(b, b + 24, x); o.append(b, r.ptr - b); }
+inline void put(std::string& o, bool x) { o += x ? "True" : "False"; }
+inline void put(std::string& o, double x) {
+  if (std::isnan(x)) { o += "nan"; return; }
+  if (std::isinf(x)) { o += x > 0 ? "inf" : "-inf"; return; }
+  char b[64];
+  auto r = std::to_chars(b, b + 64, x, std::chars_format::scientific);
+  std::string s(b, r.ptr);
+  if (s[0] == '-') { o += '-'; s.erase(0, 1); }
+  size_t e = s.find('e');
+  int ex = atoi(s.c_str() + e + 1);
+  std::string dg;
+  for (size_t i = 0; i < e; i++) if (s[i] != '.') dg += s[i];
+  if (ex >= -4 && ex < 16) {
+    if (ex >= 0) {
+      if ((int)dg.size() <= ex + 1) { o += dg; o.append(ex + 1 - dg.size(), '0'); o += ".0"; }
+      else { o.append(dg, 0, ex + 1); o += '.'; o.append(dg, ex + 1, std::string::npos); }
+    } else { o += "0."; o.append(-ex - 1, '0'); o += dg; }
+  } else {
+    o += dg[0];
+    if (dg.size() > 1) { o += '.'; o.append(dg, 1, std::string::npos); }
+    o += ex < 0 ? "e-" : "e+";
+    if (std::abs(ex) < 10) o += '0';
+    o += std::to_string(std::abs(ex));
+  }
+}
+inline void putr(std::string& o, Str s) {
+  bool dq = memchr(s.p, '\'', (size_t)s.n) && !memchr(s.p, '"', (size_t)s.n);
+  char q = dq ? '"' : '\'';
+  o += q;
+  for (i64 i = 0; i < s.n; i++) {
+    char c = s.p[i];
+    if (c == q || c == '\\') { o += '\\'; o += c; }
+    else if (c == '\n') o += "\\n";
+    else if (c == '\t') o += "\\t";
+    else o += c;
+  }
+  o += q;
+}
+template <class T> void putr(std::string& o, const T& x) { put(o, x); }
+template <class T> void put(std::string& o, const List<T>& l) {
+  o += '[';
+  for (size_t i = 0; i < l.v->size(); i++) { if (i) o += ", "; putr(o, (T)(*l.v)[i]); }
+  o += ']';
+}
+template <class... Ts> void put(std::string& o, const std::tuple<Ts...>& t) {
+  o += '(';
+  size_t i = 0;
+  std::apply([&](const auto&... x) { ((o += (i++ ? ", " : ""), putr(o, x)), ...); }, t);
+  if (sizeof...(Ts) == 1) o += ',';
+  o += ')';
+}
+template <class K, class V> void put(std::string& o, const Dict<K, V>& d) {
+  o += '{';
+  bool first = true;
+  d.each([&](const K& k, auto& v) { if (!first) o += ", "; first = false; putr(o, k); o += ": "; putr(o, (V)v); });
+  o += '}';
+}
+template <class T> void put(std::string& o, const Set<T>& s) {
+  if (!s.size()) { o += "set()"; return; }
+  o += '{';
+  bool first = true;
+  s.m.each([&](const T& k, auto&) { if (!first) o += ", "; first = false; putr(o, k); });
+  o += '}';
+}
+template <class T> void put(std::string& o, const Deque<T>& q) {
+  o += "deque([";
+  for (size_t i = q.d->head; i < q.d->v.size(); i++) { if (i > q.d->head) o += ", "; putr(o, (T)q.d->v[i]); }
+  o += "])";
+}
+
+template <class... A> void pr(Str sep, Str end, bool err, const A&... a) {
+  std::string tmp;
+  std::string& o = err ? tmp : g_out;
+  bool first = true;
+  auto one = [&](const auto& x) { if (!first) put(o, sep); first = false; put(o, x); };
+  (one(a), ...);
+  put(o, end);
+  if (err) { flush_out(); fwrite(tmp.data(), 1, tmp.size(), stderr); }
+  else maybe_flush();
+}
+inline void out_write(Str s) { put(g_out, s); maybe_flush(); }
+
+template <class T> Str to_str(const T& x) { std::string o; put(o, x); return mkstr(o); }
+inline Str to_str(Str s) { return s; }
+template <class T> Str repr(const T& x) { std::string o; putr(o, x); return mkstr(o); }
+
+// ---------- format specs ("{:>8.2f}", "%5d")
+
+struct Spec { char fill = ' ', align = 0, sign = '-', type = 0; bool zero = false, comma = false; int width = 0, prec = -1; };
+inline Spec parse_spec(const char* s) {
+  Spec p;
+  auto isal = [](char c) { return c == '<' || c == '>' || c == '^' || c == '='; };
+  if (s[0] && isal(s[1])) { p.fill = s[0]; p.align = s[1]; s += 2; }
+  else if (isal(s[0])) { p.align = s[0]; s++; }
+  if (*s == '+' || *s == '-' || *s == ' ') p.sign = *s++;
+  if (*s == '0') { p.zero = true; s++; }
+  while (*s >= '0' && *s <= '9') p.width = p.width * 10 + (*s++ - '0');
+  if (*s == ',' || *s == '_') { p.comma = true; s++; }
+  if (*s == '.') { s++; p.prec = 0; while (*s >= '0' && *s <= '9') p.prec = p.prec * 10 + (*s++ - '0'); }
+  if (*s) p.type = *s;
+  return p;
+}
+inline void group3(std::string& digits) {
+  size_t start = (digits[0] == '-') ? 1 : 0;
+  size_t dot = digits.find('.');
+  size_t end = dot == std::string::npos ? digits.size() : dot;
+  for (i64 i = (i64)end - 3; i > (i64)start; i -= 3) digits.insert((size_t)i, ",");
+}
+inline void pad(std::string& o, std::string body, const Spec& p, char dalign) {
+  char a = p.align ? p.align : dalign;
+  i64 n = p.width - (i64)body.size();
+  if (n <= 0) { o += body; return; }
+  if (p.zero && !p.align) {
+    size_t s = (!body.empty() && (body[0] == '-' || body[0] == '+')) ? 1 : 0;
+    body.insert(s, (size_t)n, '0');
+    o += body;
+    return;
+  }
+  if (a == '<') { o += body; o.append(n, p.fill); }
+  else if (a == '^') { o.append(n / 2, p.fill); o += body; o.append(n - n / 2, p.fill); }
+  else { o.append(n, p.fill); o += body; }
+}
+inline void fmt(std::string& o, double x, const char* spec) {
+  Spec p = parse_spec(spec);
+  std::string b;
+  char t = p.type;
+  if (!t && p.prec < 0) put(b, x);
+  else {
+    char f[16];
+    char tt = t ? t : 'g';
+    if (tt == '%') { x *= 100; tt = 'f'; }
+    snprintf(f, sizeof f, "%%.%d%c", p.prec < 0 ? 6 : p.prec, tt == 'F' ? 'f' : tt);
+    char buf[512];
+    snprintf(buf, sizeof buf, f, x);
+    b = buf;
+    if (t == '%') b += '%';
+  }
+  if (p.comma) group3(b);
+  if (p.sign == '+' && x >= 0) b = "+" + b;
+  pad(o, b, p, '>');
+}
+inline void fmt(std::string& o, i64 x, const char* spec) {
+  Spec p = parse_spec(spec);
+  if (p.type == 'f' || p.type == 'F' || p.type == 'e' || p.type == 'g' || p.type == '%') { fmt(o, (double)x, spec); return; }
+  std::string b;
+  if (p.type == 'x' || p.type == 'X' || p.type == 'o' || p.type == 'b') {
+    int base = p.type == 'o' ? 8 : p.type == 'b' ? 2 : 16;
+    char buf[80];
+    auto r = std::to_chars(buf, buf + 80, x, base);
+    b.assign(buf, r.ptr);
+    if (p.type == 'X') for (auto& c : b) c = (char)toupper(c);
+  } else put(b, x);
+  if (p.comma) group3(b);
+  if (p.sign == '+' && x >= 0) b = "+" + b;
+  pad(o, b, p, '>');
+}
+inline void fmt(std::string& o, bool x, const char* spec) {
+  if (*spec) fmt(o, (i64)x, spec);
+  else put(o, x);
+}
+inline void fmt(std::string& o, Str s, const char* spec) {
+  Spec p = parse_spec(spec);
+  std::string b(s.p, (size_t)(p.prec >= 0 ? std::min<i64>(p.prec, s.n) : s.n));
+  pad(o, b, p, '<');
+}
+template <class T> void fmt(std::string& o, const T& x, const char* spec) {
+  std::string b;
+  put(b, x);
+  pad(o, b, parse_spec(spec), '<');
+}
+
+inline const char* pct_lit(std::string& o, const char* f) {
+  while (*f) {
+    if (f[0] == '%') { if (f[1] == '%') { o += '%'; f += 2; continue; } return f; }
+    o += *f++;
+  }
+  return f;
+}
+template <class A> const char* pct_one(std::string& o, const char* f, const A& a) {
+  if (*f != '%') die("TypeError", "not all arguments converted during string formatting");
+  f++;
+  std::string spec;
+  bool left = false;
+  while (*f == '-' || *f == '+' || *f == ' ' || *f == '0' || *f == '#') {
+    if (*f == '-') left = true;
+    else if (*f == '+') spec += '+';
+    else if (*f == '0') spec += '0';
+    f++;
+  }
+  if (left) spec.insert(0, "<");
+  while (*f >= '0' && *f <= '9') spec += *f++;
+  if (*f == '.') { spec += *f++; while (*f >= '0' && *f <= '9') spec += *f++; }
+  char t = *f ? *f++ : 's';
+  if (t == 'd' || t == 'i' || t == 'u') {
+    if constexpr (std::is_same_v<A, double>) fmt(o, (i64)a, spec.c_str());
+    else fmt(o, a, spec.c_str());
+  } else if (t == 's' || t == 'r') fmt(o, a, spec.c_str());
+  else { spec += t; fmt(o, a, spec.c_str()); }
+  return f;
+}
+template <class... A> Str pct(Str f, const A&... a) {
+  std::string fs(f.p, (size_t)f.n), o;
+  const char* p = fs.c_str();
+  ((p = pct_lit(o, p), p = pct_one(o, p, a)), ...);
+  p = pct_lit(o, p);
+  return mkstr(o);
+}
+
+// ---------- input: stdin is read once into memory; lines and splits are views
+
+inline Str g_in;
+inline i64 g_pos = 0;
+inline bool g_loaded = false;
+inline void load_in() {
+  if (g_loaded) return;
+  g_loaded = true;
+  size_t cap = 1 << 20, n = 0;
+  char* b = (char*)malloc(cap);
+  while (true) {
+    if (n == cap) { cap *= 2; b = (char*)realloc(b, cap); }
+    ssize_t r = read(0, b + n, cap - n);
+    if (r <= 0) break;
+    n += (size_t)r;
+  }
+  g_in = Str(b, (i64)n);
+}
+inline Str read_all() { load_in(); Str r(g_in.p + g_pos, g_in.n - g_pos); g_pos = g_in.n; return r; }
+inline bool has_line() { load_in(); return g_pos < g_in.n; }
+inline Str read_line_nl() {
+  load_in();
+  i64 s = g_pos;
+  const char* nl = (const char*)memchr(g_in.p + s, '\n', (size_t)(g_in.n - s));
+  i64 e = nl ? nl - g_in.p + 1 : g_in.n;
+  g_pos = e;
+  return Str(g_in.p + s, e - s);
+}
+inline Str read_line() {
+  if (!has_line()) die("EOFError", "EOF when reading a line");
+  Str l = read_line_nl();
+  if (l.n && l.p[l.n - 1] == '\n') l.n--;
+  if (l.n && l.p[l.n - 1] == '\r') l.n--;
+  return l;
+}
+List<Str> s_splitlines(Str s);
+inline List<Str> read_lines() { List<Str> r; while (has_line()) r.append(read_line_nl()); return r; }
+
+// ---------- string methods
+
+inline bool isws(char c) { return c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == '\v' || c == '\f'; }
+inline List<Str> s_split(Str s) {
+  List<Str> r;
+  const char* p = s.p;
+  const char* e = s.p + s.n;
+  while (true) {
+    while (p < e && isws(*p)) p++;
+    if (p >= e) break;
+    const char* q = p;
+    while (q < e && !isws(*q)) q++;
+    r.v->push_back(Str(p, q - p));
+    p = q;
+  }
+  return r;
+}
+inline List<Str> s_split(Str s, Str sep, i64 maxsplit = -1) {
+  if (sep.n == 0) die("ValueError", "empty separator");
+  List<Str> r;
+  i64 i = 0;
+  while (maxsplit != 0) {
+    const char* f = (const char*)memmem(s.p + i, (size_t)(s.n - i), sep.p, (size_t)sep.n);
+    if (!f) break;
+    r.v->push_back(Str(s.p + i, f - (s.p + i)));
+    i = f - s.p + sep.n;
+    if (maxsplit > 0) maxsplit--;
+  }
+  r.v->push_back(Str(s.p + i, s.n - i));
+  return r;
+}
+inline List<Str> s_splitlines(Str s) {
+  List<Str> r;
+  i64 i = 0;
+  while (i < s.n) {
+    i64 j = i;
+    while (j < s.n && s.p[j] != '\n' && s.p[j] != '\r') j++;
+    r.v->push_back(Str(s.p + i, j - i));
+    if (j < s.n && s.p[j] == '\r' && j + 1 < s.n && s.p[j + 1] == '\n') j++;
+    i = j + 1;
+  }
+  return r;
+}
+inline bool inset(char c, Str chars) { return memchr(chars.p, c, (size_t)chars.n) != nullptr; }
+inline Str s_strip(Str s) { i64 a = 0, b = s.n; while (a < b && isws(s.p[a])) a++; while (b > a && isws(s.p[b - 1])) b--; return Str(s.p + a, b - a); }
+inline Str s_lstrip(Str s) { i64 a = 0; while (a < s.n && isws(s.p[a])) a++; return Str(s.p + a, s.n - a); }
+inline Str s_rstrip(Str s) { i64 b = s.n; while (b > 0 && isws(s.p[b - 1])) b--; return Str(s.p, b); }
+inline Str s_strip(Str s, Str c) { i64 a = 0, b = s.n; while (a < b && inset(s.p[a], c)) a++; while (b > a && inset(s.p[b - 1], c)) b--; return Str(s.p + a, b - a); }
+inline Str s_lstrip(Str s, Str c) { i64 a = 0; while (a < s.n && inset(s.p[a], c)) a++; return Str(s.p + a, s.n - a); }
+inline Str s_rstrip(Str s, Str c) { i64 b = s.n; while (b > 0 && inset(s.p[b - 1], c)) b--; return Str(s.p, b); }
+inline Str s_map(Str s, int (*f)(int)) {
+  char* m = (char*)bump((size_t)s.n + 1);
+  for (i64 i = 0; i < s.n; i++) m[i] = (char)f((unsigned char)s.p[i]);
+  m[s.n] = 0;
+  return Str(m, s.n);
+}
+inline Str s_lower(Str s) { return s_map(s, tolower); }
+inline Str s_upper(Str s) { return s_map(s, toupper); }
+inline Str s_capitalize(Str s) { Str r = s_lower(s); if (r.n) ((char*)r.p)[0] = (char)toupper(r.p[0]); return r; }
+template <class F> bool s_all(Str s, F f) { if (!s.n) return false; for (i64 i = 0; i < s.n; i++) if (!f((unsigned char)s.p[i])) return false; return true; }
+inline bool s_isalpha(Str s) { return s_all(s, isalpha); }
+inline bool s_isdigit(Str s) { return s_all(s, isdigit); }
+inline bool s_isalnum(Str s) { return s_all(s, isalnum); }
+inline bool s_isspace(Str s) { return s_all(s, isspace); }
+inline bool s_islower(Str s) { bool any = false; for (i64 i = 0; i < s.n; i++) { if (isupper((unsigned char)s.p[i])) return false; any |= islower((unsigned char)s.p[i]) != 0; } return any; }
+inline bool s_isupper(Str s) { bool any = false; for (i64 i = 0; i < s.n; i++) { if (islower((unsigned char)s.p[i])) return false; any |= isupper((unsigned char)s.p[i]) != 0; } return any; }
+inline bool s_startswith(Str s, Str p) { return p.n <= s.n && memcmp(s.p, p.p, (size_t)p.n) == 0; }
+inline bool s_endswith(Str s, Str p) { return p.n <= s.n && memcmp(s.p + s.n - p.n, p.p, (size_t)p.n) == 0; }
+inline i64 s_find(Str s, Str sub) {
+  if (!sub.n) return 0;
+  const char* f = (const char*)memmem(s.p, (size_t)s.n, sub.p, (size_t)sub.n);
+  return f ? f - s.p : -1;
+}
+inline i64 s_rfind(Str s, Str sub) {
+  for (i64 i = s.n - sub.n; i >= 0; i--) if (memcmp(s.p + i, sub.p, (size_t)sub.n) == 0) return i;
+  return -1;
+}
+inline i64 s_index(Str s, Str sub) { i64 r = s_find(s, sub); if (r < 0) die("ValueError", "substring not found"); return r; }
+inline i64 s_count(Str s, Str sub) {
+  if (!sub.n) return s.n + 1;
+  i64 c = 0, i = 0;
+  while (true) {
+    const char* f = (const char*)memmem(s.p + i, (size_t)(s.n - i), sub.p, (size_t)sub.n);
+    if (!f) return c;
+    c++;
+    i = f - s.p + sub.n;
+  }
+}
+inline Str s_replace(Str s, Str a, Str b) {
+  if (!a.n) return s;
+  std::string o;
+  i64 i = 0;
+  while (true) {
+    const char* f = (const char*)memmem(s.p + i, (size_t)(s.n - i), a.p, (size_t)a.n);
+    if (!f) break;
+    o.append(s.p + i, f - (s.p + i));
+    o.append(b.p, (size_t)b.n);
+    i = f - s.p + a.n;
+  }
+  o.append(s.p + i, (size_t)(s.n - i));
+  return mkstr(o);
+}
+inline Str s_join(Str sep, const List<Str>& l) {
+  std::string o;
+  for (size_t i = 0; i < l.v->size(); i++) { if (i) o.append(sep.p, (size_t)sep.n); o.append((*l.v)[i].p, (size_t)(*l.v)[i].n); }
+  return mkstr(o);
+}
+inline Str s_add(Str a, Str b) { std::string o(a.p, (size_t)a.n); o.append(b.p, (size_t)b.n); return mkstr(o); }
+inline Str s_mul(Str a, i64 n) { std::string o; for (i64 i = 0; i < n; i++) o.append(a.p, (size_t)a.n); return mkstr(o); }
+inline Str s_at(Str s, i64 i) {
+  if (i < 0) i += s.n;
+  if ((uint64_t)i >= (uint64_t)s.n) die("IndexError", "string index out of range");
+  return ch1((unsigned char)s.p[i]);
+}
+inline Str s_slice(Str s, i64 lo, i64 hi, i64 step = 1) {
+  if (step == 1) { norm_slice(s.n, lo, hi, 1); return hi > lo ? Str(s.p + lo, hi - lo) : Str(); }
+  norm_slice(s.n, lo, hi, step);
+  std::string o;
+  for (i64 i = lo; step > 0 ? i < hi : i > hi; i += step) o += s.p[i];
+  return mkstr(o);
+}
+inline Str s_zfill(Str s, i64 w) {
+  if (s.n >= w) return s;
+  std::string o(s.p, (size_t)s.n);
+  size_t at = (!o.empty() && (o[0] == '-' || o[0] == '+')) ? 1 : 0;
+  o.insert(at, (size_t)(w - s.n), '0');
+  return mkstr(o);
+}
+inline Str chr_(i64 c) { if (c < 0 || c > 255) die("ValueError", "chr() arg not in range(256) (Flint strings are bytes)"); return ch1((unsigned char)c); }
+inline i64 ord_(Str s) { if (s.n != 1) die("TypeError", "ord() expected a character"); return (unsigned char)s.p[0]; }
+inline List<Str> s_chars(Str s) { List<Str> r; r.v->reserve((size_t)s.n); for (i64 i = 0; i < s.n; i++) r.v->push_back(ch1((unsigned char)s.p[i])); return r; }
+
+inline i64 parse_int(Str s) {
+  i64 i = 0, n = s.n;
+  while (i < n && isws(s.p[i])) i++;
+  bool neg = false;
+  if (i < n && (s.p[i] == '-' || s.p[i] == '+')) neg = s.p[i++] == '-';
+  if (i >= n || !isdigit((unsigned char)s.p[i])) die("ValueError", "invalid literal for int()");
+  i64 v = 0;
+  while (i < n && (isdigit((unsigned char)s.p[i]) || s.p[i] == '_')) { if (s.p[i] != '_') v = v * 10 + (s.p[i] - '0'); i++; }
+  while (i < n && isws(s.p[i])) i++;
+  if (i != n) die("ValueError", "invalid literal for int()");
+  return neg ? -v : v;
+}
+inline i64 parse_int(Str s, i64 base) {
+  std::string t(s.p, (size_t)s.n);
+  char* end;
+  i64 v = strtoll(t.c_str(), &end, (int)base);
+  return v;
+}
+inline double parse_float(Str s) {
+  std::string t(s.p, (size_t)s.n);
+  char* end;
+  double v = strtod(t.c_str(), &end);
+  if (end == t.c_str()) die("ValueError", "could not convert string to float");
+  return v;
+}
+
+inline List<i64> l_bytes(Str s) { List<i64> r; for (i64 i = 0; i < s.n; i++) r.v->push_back((unsigned char)s.p[i]); return r; }
+
+// ---------- sorting, min, max, sum, heaps
+
+// Without a key, elements that compare equal are equal values, so an unstable sort gives Python's result.
+template <class T> void l_sort(const List<T>& l, bool rev) {
+  if (!rev) std::sort(l.v->begin(), l.v->end());
+  else std::sort(l.v->begin(), l.v->end(), [](const auto& a, const auto& b) { return b < a; });
+}
+template <class T, class F> void l_sort(const List<T>& l, F key, bool rev) {
+  using KT = decltype(key(std::declval<T>()));
+  std::vector<std::pair<KT, size_t>> ks;
+  ks.reserve(l.v->size());
+  for (size_t i = 0; i < l.v->size(); i++) ks.emplace_back(key((T)(*l.v)[i]), i);
+  if (!rev) std::stable_sort(ks.begin(), ks.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  else std::stable_sort(ks.begin(), ks.end(), [](const auto& a, const auto& b) { return b.first < a.first; });
+  Vec<Store<T>> out;
+  out.reserve(ks.size());
+  for (auto& p : ks) out.push_back((*l.v)[p.second]);
+  *l.v = std::move(out);
+}
+template <class T> List<T> to_list(const List<T>& l) { return l.copy(); }
+template <class K, class V> List<K> to_list(const Dict<K, V>& d) { return d.keys(); }
+template <class T> List<T> to_list(const Set<T>& s) { return s.keys(); }
+template <class T> List<T> to_list(const Deque<T>& q) { List<T> r; r.v->assign(q.d->v.begin() + q.d->head, q.d->v.end()); return r; }
+inline List<Str> to_list(Str s) { return s_chars(s); }
+template <class C> auto l_sorted(const C& c, bool rev) { auto l = to_list(c); l_sort(l, rev); return l; }
+template <class C, class F> auto l_sorted(const C& c, F key, bool rev) { auto l = to_list(c); l_sort(l, key, rev); return l; }
+template <class C> auto l_reversed(const C& c) { auto l = to_list(c); l.reverse(); return l; }
+
+template <class T> T l_max(const List<T>& l) {
+  if (l.v->empty()) die("ValueError", "max() arg is an empty sequence");
+  T b = (*l.v)[0];
+  for (auto& x : *l.v) if (b < (T)x) b = x;
+  return b;
+}
+template <class T> T l_min(const List<T>& l) {
+  if (l.v->empty()) die("ValueError", "min() arg is an empty sequence");
+  T b = (*l.v)[0];
+  for (auto& x : *l.v) if ((T)x < b) b = x;
+  return b;
+}
+template <class T, class F> T l_max(const List<T>& l, F key) {
+  if (l.v->empty()) die("ValueError", "max() arg is an empty sequence");
+  T b = (*l.v)[0];
+  auto bk = key(b);
+  for (auto& x : *l.v) { auto k = key((T)x); if (bk < k) { b = x; bk = k; } }
+  return b;
+}
+template <class T, class F> T l_min(const List<T>& l, F key) {
+  if (l.v->empty()) die("ValueError", "min() arg is an empty sequence");
+  T b = (*l.v)[0];
+  auto bk = key(b);
+  for (auto& x : *l.v) { auto k = key((T)x); if (k < bk) { b = x; bk = k; } }
+  return b;
+}
+template <class C> auto l_max(const C& c) { return l_max(to_list(c)); }
+template <class C> auto l_min(const C& c) { return l_min(to_list(c)); }
+template <class R, class T> R l_sum(const List<T>& l) { R s = 0; for (auto& x : *l.v) s += (R)x; return s; }
+
+template <class T> void h_push(const List<T>& h, const T& x) { h.v->push_back(x); std::push_heap(h.v->begin(), h.v->end(), std::greater<>()); }
+template <class T> T h_pop(const List<T>& h) {
+  if (h.v->empty()) die("IndexError", "index out of range");
+  std::pop_heap(h.v->begin(), h.v->end(), std::greater<>());
+  T x = h.v->back();
+  h.v->pop_back();
+  return x;
+}
+template <class T> void h_heapify(const List<T>& h) { std::make_heap(h.v->begin(), h.v->end(), std::greater<>()); }
+template <class T> T h_pushpop(const List<T>& h, const T& x) { h_push(h, x); return h_pop(h); }
+
+template <class T> Dict<T, i64> counter_from(const List<T>& l) { Dict<T, i64> d; for (auto& x : *l.v) d[x] += 1; return d; }
+inline Dict<Str, i64> counter_from(Str s) { Dict<Str, i64> d; for (i64 i = 0; i < s.n; i++) d[ch1((unsigned char)s.p[i])] += 1; return d; }
+template <class T> Set<T> set_from(const List<T>& l) { Set<T> s; for (auto& x : *l.v) s.add(x); return s; }
+inline Set<Str> set_from(Str s) { Set<Str> r; for (i64 i = 0; i < s.n; i++) r.add(ch1((unsigned char)s.p[i])); return r; }
+
+// ---------- entry point: run on a 1 GB stack so deep recursion works
+
+void flint_main();
+inline void* flint_thread(void*) { flint_main(); return nullptr; }
+inline int flint_start() {
+  pthread_attr_t a;
+  pthread_attr_init(&a);
+  pthread_attr_setstacksize(&a, (size_t)1 << 30);
+  pthread_t t;
+  pthread_create(&t, &a, flint_thread, nullptr);
+  pthread_join(t, nullptr);
+  flush_out();
+  return 0;
+}
