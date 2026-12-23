@@ -1,0 +1,228 @@
+"""Runs any Python program with CPython, compiling loop-heavy top-level functions to native code.
+
+`flint run app.py` uses this when the whole program cannot be compiled natively (classes, exceptions,
+libraries, ...). Each top-level function that contains a loop is wrapped; on its first call the
+argument types are read off the actual values, and the function (plus the top-level functions it
+calls) is compiled into a CPython extension for that signature. Anything that does not fit stays in
+CPython: a function that mutates its arguments or shares mutable globals, non-ASCII strings, ints
+beyond 64 bits (checked on every operation), or any construct Flint cannot compile.
+
+  python3 flint_hybrid.py app.py [args]      FLINT_REPORT=1 prints what ran natively, and why not
+"""
+import ast
+import builtins
+import hashlib
+import importlib.util
+import io
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import flintc  # noqa: E402
+
+MUTATORS = {"append", "extend", "insert", "pop", "remove", "sort", "reverse", "clear", "add", "discard",
+            "update", "setdefault", "popleft", "appendleft", "__setitem__"}
+REPORT = os.environ.get("FLINT_REPORT") == "1"
+_RUNTIME_HASH = hashlib.sha1(open(flintc.RUNTIME, "rb").read() +
+                             open(os.path.join(HERE, "runtime", "flint_py.h"), "rb").read() +
+                             open(os.path.join(HERE, "flintc.py"), "rb").read()).hexdigest()[:8]
+
+
+def type_sig(v):
+    """The Flint annotation for a runtime value, or None if it has no compiled equivalent."""
+    if isinstance(v, bool):
+        return "bool"
+    if isinstance(v, int):
+        return "int" if -2**63 <= v < 2**63 else None
+    if isinstance(v, float):
+        return "float"
+    if isinstance(v, str):
+        return "str" if v.isascii() else None
+    if isinstance(v, (list, set)) and type(v) in (list, set):
+        if not v:
+            return None
+        e = type_sig(next(iter(v)))
+        return None if e is None else f"{type(v).__name__}[{e}]"
+    if type(v) is dict:
+        if not v:
+            return None
+        k, x = next(iter(v.items()))
+        ks, xs = type_sig(k), type_sig(x)
+        return None if ks is None or xs is None else f"dict[{ks}, {xs}]"
+    if type(v) is tuple and v:
+        parts = [type_sig(x) for x in v]
+        return None if None in parts else "tuple[" + ", ".join(parts) + "]"
+    return None
+
+
+def has_loop(fn):
+    return any(isinstance(n, (ast.For, ast.While, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp))
+               for n in ast.walk(fn))
+
+
+def called_names(fn):
+    return {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+
+
+def mutates_params(fn):
+    """True if the function may change a list/dict/set it was given (directly or through an alias)."""
+    tainted = {a.arg for a in fn.args.args}
+    changed = True
+    while changed:
+        changed = False
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Assign) and isinstance(n.value, ast.Name) and n.value.id in tainted:
+                for t in n.targets:
+                    if isinstance(t, ast.Name) and t.id not in tainted:
+                        tainted.add(t.id)
+                        changed = True
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in MUTATORS:
+            if isinstance(n.func.value, ast.Name) and n.func.value.id in tainted:
+                return True
+            if isinstance(n.func.value, ast.Subscript) and isinstance(n.func.value.value, ast.Name) \
+                    and n.func.value.value.id in tainted:
+                return True
+        targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AugAssign) else \
+            n.targets if isinstance(n, ast.Delete) else []
+        for t in targets:
+            base = t
+            while isinstance(base, (ast.Subscript, ast.Attribute)):
+                base = base.value
+                if isinstance(base, ast.Name) and base.id in tainted:
+                    return True
+    return False
+
+
+class Hybrid:
+    def __init__(self, path, tree):
+        self.path = path
+        self.tree = tree
+        self.defs = {s.name: s for s in tree.body if isinstance(s, ast.FunctionDef)}
+        self.imports = [s for s in tree.body if isinstance(s, (ast.Import, ast.ImportFrom))]
+        self.globals = None
+        self.stdin_data = None
+        self.report = {}
+
+    def stdin(self):
+        if self.stdin_data is None:
+            self.stdin_data = sys.stdin.buffer.read()
+        return self.stdin_data
+
+    def replay_stdin(self):
+        if self.stdin_data is not None:
+            sys.stdin = io.TextIOWrapper(io.BytesIO(self.stdin_data))
+            self.stdin_data = None
+
+    def closure(self, name):
+        seen, todo = set(), [name]
+        while todo:
+            n = todo.pop()
+            if n in seen or n not in self.defs:
+                continue
+            seen.add(n)
+            todo.extend(called_names(self.defs[n]))
+        return [self.defs[n] for n in self.defs if n in seen]
+
+    def compile(self, name, sig):
+        fns = self.closure(name)
+        for f in fns:
+            if f.decorator_list:
+                return self.no(name, sig, f"{f.name}() is decorated")
+            if mutates_params(f):
+                return self.no(name, sig, f"{f.name}() changes a container it was given")
+            if any(isinstance(n, ast.Global) for n in ast.walk(f)):
+                return self.no(name, sig, f"{f.name}() rebinds a global")
+        fn_names = {f.name for f in fns}
+        consts = []
+        for gname in sorted({n.id for f in fns for n in ast.walk(f) if isinstance(n, ast.Name)} - fn_names):
+            v = self.globals.get(gname, None)
+            if gname in self.globals and type(v) in (int, float, str, bool) and type_sig(v):
+                consts.append(ast.parse(f"{gname} = {v!r}").body[0])
+        target = ast.parse(ast.unparse(self.defs[name])).body[0] if hasattr(ast, "unparse") else None
+        if target is None:
+            return self.no(name, sig, "needs Python 3.9+")
+        for a, t in zip(target.args.args, sig):
+            a.annotation = ast.parse(t, mode="eval").body
+        others = [ast.parse(ast.unparse(f)).body[0] for f in fns if f.name != name]
+        for f in [target] + others:
+            f.decorator_list = []
+        mod = ast.Module(body=list(self.imports) + consts + [target] + others, type_ignores=[])
+        key = hashlib.sha1((ast.dump(mod) + _RUNTIME_HASH).encode()).hexdigest()[:16]
+        modname = f"flx_{key}"
+        try:
+            cpp = flintc.ext_cpp(mod, modname, [name])
+            so = flintc.build_ext(cpp, modname)
+        except flintc.FlintError as e:
+            return self.no(name, sig, f"line {e.line + self.defs[name].lineno - target.lineno}: {e.msg}"
+                           if e.line else e.msg)
+        except Exception as e:  # noqa: BLE001 - a backend failure must not break the program
+            return self.no(name, sig, str(e).splitlines()[0])
+        spec = importlib.util.spec_from_file_location(modname, so)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        self.report[(name, sig)] = "native"
+        return getattr(m, name)
+
+    def no(self, name, sig, why):
+        self.report[(name, sig)] = "python: " + why
+        return None
+
+    def wrap(self, fn, name):
+        cache = {}
+        hybrid = self
+
+        def call(*args, **kw):
+            if kw:
+                return fn(*args, **kw)
+            sig = tuple(type_sig(a) for a in args)
+            if None in sig:
+                return fn(*args)
+            impl = cache.get(sig, False)
+            if impl is False:
+                impl = cache[sig] = hybrid.compile(name, sig)
+            if impl is None:
+                return fn(*args)
+            try:
+                return impl(*args)
+            except RuntimeError as e:
+                if str(e) != "__flint_fallback__":
+                    raise
+                hybrid.replay_stdin()
+                hybrid.report[(name, sig)] = "native, but this call fell back to python (an int outgrew 64 bits)"
+                return fn(*args)
+        call.__name__ = name
+        call.__wrapped__ = fn
+        return call
+
+
+def main(argv):
+    path = argv[0]
+    with open(path) as f:
+        src = f.read()
+    tree = ast.parse(src, filename=path)
+    h = Hybrid(path, tree)
+    body = []
+    for s in tree.body:
+        body.append(s)
+        if isinstance(s, ast.FunctionDef) and has_loop(s) and not s.decorator_list:
+            body.append(ast.parse(f"{s.name} = __flint_wrap__({s.name}, {s.name!r})").body[0])
+    run_tree = ast.fix_missing_locations(ast.Module(body=body, type_ignores=[]))
+    g = {"__name__": "__main__", "__file__": path, "__builtins__": builtins}
+    h.globals = g
+    builtins.__flint_wrap__ = h.wrap
+    builtins.__flint_stdin__ = h.stdin
+    sys.argv = [path] + argv[1:]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(path)))
+    try:
+        exec(compile(run_tree, path, "exec"), g)
+    finally:
+        sys.stdout.flush()
+        if REPORT:
+            for (name, sig), how in sorted(h.report.items()):
+                sys.stderr.write(f"flint: {name}({', '.join(sig)}) -> {how}\n")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

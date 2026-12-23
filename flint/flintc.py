@@ -227,6 +227,7 @@ class Compiler:
         self.scopes = []
         self.final = False
         self.tmp = 0
+        self.ext = None     # extension mode: (module name, [exported function names])
         self.pymods = {}    # local name -> Python module, e.g. np -> numpy
         self.pyfrom = {}    # local name -> (module, attr) from `from numpy import array`
 
@@ -335,6 +336,19 @@ class Compiler:
                     for s in fn.node.body:
                         self.i_stmt(s)
             self.cur = None
+
+    def infer_with_exports(self, tree, exports):
+        orig = Fn.__init__
+
+        def init(fn, node):
+            orig(fn, node)
+            if node.name in exports:
+                fn.called = True
+        Fn.__init__ = init
+        try:
+            self.infer(tree)
+        finally:
+            Fn.__init__ = orig
 
     def annot(self, a):
         if isinstance(a, ast.Constant) and isinstance(a.value, str):
@@ -1107,6 +1121,9 @@ class Compiler:
 
     def i_method(self, n, recv, k, m, args, kw):
         A = lambda i: self.ex(args[i])  # noqa: E731
+        for a in args:  # every argument gets a type, even ones a method below ignores
+            if not isinstance(a, ast.Lambda):
+                self.ex(a)
         if k == "list":
             el = arg(recv, 0)
             if m == "append":
@@ -1326,7 +1343,38 @@ class Compiler:
         self.g_block(self.main_body, out, 1)
         out.append("}")
         out.append("")
-        if self.pymods or self.pyfrom:
+        if self.ext:
+            modname, names = self.ext
+            for name in names:
+                fn = self.fns[name]
+                conv, call_args = [], []
+                for i, p in enumerate(fn.params):
+                    ct = self.ct(fn.ptv[p])
+                    conv.append(f"{ct} a{i}{{}}; if (!from_py(PyTuple_GET_ITEM(args, {i}), a{i})) return fallback();")
+                    call_args.append(f"a{i}")
+                call = f"f_{name}({', '.join(call_args)})"
+                if fn.returns_value and kind(fn.ret) != "none":
+                    run = f"auto r = {call}; flush_out(); Py pr = to_py(r); PyObject* o = pr.o; pr.o = nullptr; return o;"
+                else:
+                    run = f"{call}; flush_out(); Py_RETURN_NONE;"
+                out.append(f"static PyObject* w_{name}(PyObject*, PyObject* args) {{")
+                out.append(f'  if (PyTuple_GET_SIZE(args) != {len(fn.params)}) return fallback();')
+                out.append("  try {")
+                out.append("    " + " ".join(conv))
+                out.append(f"    {run}")
+                out.append("  } catch (FlintRaise& e) {")
+                out.append('    g_out.clear();')
+                out.append('    if (std::string(e.kind) == "FlintOverflow") return fallback();')
+                out.append("    PyErr_SetString(py_exc(e.kind), e.msg.c_str()); return nullptr;")
+                out.append("  } catch (PyFail&) { g_out.clear(); return nullptr; }")
+                out.append("}")
+            out.append("static PyMethodDef methods[] = {" + "".join(
+                f'{{"{n}", w_{n}, METH_VARARGS, nullptr}}, ' for n in names) + "{nullptr, nullptr, 0, nullptr}};")
+            out.append(f'static PyModuleDef module = {{PyModuleDef_HEAD_INIT, "{modname}", nullptr, -1, methods}};')
+            out.append(f'PyMODINIT_FUNC PyInit_{modname}() {{ g_out_hook = py_out_hook; g_in_hook = py_in_hook; '
+                       f'try {{ flint_main(); }} catch (...) {{ PyErr_SetString(PyExc_RuntimeError, "flint init failed"); return nullptr; }} '
+                       f'return PyModule_Create(&module); }}')
+        elif self.pymods or self.pyfrom:
             out.append('int main(int argc, char** argv) { set_argv(argc, argv); flint_main(); flush_out(); '
                        'if (Py_IsInitialized()) PyRun_SimpleString("import sys; sys.stdout.flush()"); _exit(0); }')
         else:
@@ -1481,6 +1529,9 @@ class Compiler:
             body = f"{lhs}.extend({self.g_aslist(s.value)});"
         elif tk == "set" and isinstance(op, ast.BitOr):
             body = f"{lhs}.update({v}.keys());"
+        elif tk == "int" and type(op) in (ast.Add, ast.Sub, ast.Mult):
+            ck = {ast.Add: "ck_add", ast.Sub: "ck_sub", ast.Mult: "ck_mul"}[type(op)]
+            body = f"{lhs} = {ck}({lhs}, (i64)({v}));"
         elif type(op) in simple:
             body = f"{lhs} {simple[type(op)]}= {v};"
         elif isinstance(op, ast.Div):
@@ -1867,6 +1918,9 @@ class Compiler:
             return f"ipow({a}, {b})"
         ops = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.BitAnd: "&", ast.BitOr: "|", ast.BitXor: "^",
                ast.LShift: "<<", ast.RShift: ">>"}
+        if wide == "i64" and type(op) in (ast.Add, ast.Sub, ast.Mult):
+            ck = {ast.Add: "ck_add", ast.Sub: "ck_sub", ast.Mult: "ck_mul"}[type(op)]
+            return f"{ck}((i64)({a}), (i64)({b}))"
         if ka == "bool" and kb == "bool" and type(op) in (ast.BitAnd, ast.BitOr, ast.BitXor):
             return f"(bool)({a} {ops[type(op)]} {b})"
         if ka == "bool":
@@ -2366,6 +2420,42 @@ def to_cpp(path):
     return ('#include "flint_py.h"\n' + cpp) if (c.pymods or c.pyfrom) else cpp
 
 
+FALLBACK = """// A value did not fit the compiled signature, or an int outgrew 64 bits: CPython runs this call instead.
+static PyObject* fallback() { PyErr_SetString(PyExc_RuntimeError, "__flint_fallback__"); return nullptr; }
+"""
+
+
+def ext_cpp(tree, modname, exports):
+    """C++ for a CPython extension exposing `exports` (top-level functions whose parameters are annotated)."""
+    c = Compiler("<ext>")
+    c.ext = (modname, exports)
+    for s in tree.body:
+        if isinstance(s, ast.FunctionDef) and s.name in exports:
+            s.flint_export = True
+    c.infer_with_exports(tree, exports)
+    return '#include "flint_py.h"\n' + FALLBACK + c.generate()
+
+
+def build_ext(cpp, modname):
+    """Compiles extension C++ against the running interpreter's headers; returns the .so path (cached)."""
+    import sysconfig
+    os.makedirs(CACHE, exist_ok=True)
+    so = os.path.join(CACHE, f"{modname}{sysconfig.get_config_var('EXT_SUFFIX') or '.so'}")
+    if os.path.exists(so):
+        return so
+    src = os.path.join(CACHE, f"{modname}.cpp")
+    with open(src, "w") as f:
+        f.write(cpp)
+    flags = ["-shared", "-fPIC"] + (["-undefined", "dynamic_lookup"] if sys.platform == "darwin" else [])
+    r = subprocess.run([CXX] + CXXFLAGS + ["-DFLINT_EXT", "-include", RUNTIME, "-I", os.path.dirname(RUNTIME),
+                        "-I", sysconfig.get_paths()["include"]] + flags + [src, "-o", so + ".tmp"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError("C++ backend rejected extension code (" + src + "):\n" + "\n".join(r.stderr.splitlines()[:8]))
+    os.replace(so + ".tmp", so)
+    return so
+
+
 def pch():
     with open(RUNTIME, "rb") as f:
         h = hashlib.sha1(f.read() + " ".join([CXX] + CXXFLAGS).encode()).hexdigest()[:12]
@@ -2483,6 +2573,16 @@ def main(argv):
         if cmd == "build":
             out = argv[argv.index("-o") + 1] if "-o" in argv else os.path.splitext(path)[0]
         t0 = time.time()
+        if cmd == "run":
+            try:
+                exe = build(path, None)
+            except FlintError as e:
+                # Not compilable as a whole: run it in CPython with loop-heavy functions compiled natively.
+                if os.environ.get("FLINT_REPORT") == "1":
+                    sys.stderr.write(f"flint: whole program stays hybrid ({path}:{e.line}: {e.msg})\n")
+                py = os.environ.get("FLINT_PYTHON", sys.executable)
+                os.execv(py, [py, os.path.join(HERE, "flint_hybrid.py"), path] + argv[2:])
+            os.execv(exe, [exe] + argv[2:])
         exe = build(path, out)
         if os.environ.get("FLINT_TIME"):
             sys.stderr.write(f"flintc: {time.time() - t0:.3f}s\n")

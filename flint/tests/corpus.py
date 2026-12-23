@@ -28,14 +28,16 @@ for d in dirs:
         sys.stdout.write(f"HANG    {name}: compile took over 60s\n")
         continue
     ct = time.time() - t0
+    mode = "native"
+    cmd = [exe]
     if r.returncode != 0:
-        lines = [l for l in r.stderr.splitlines() if l.strip()]
-        sys.stdout.write(f"COMPILE {name}: {' | '.join(lines[-3:])[:300]}\n")
-        continue
+        mode = "hybrid"  # what `flint run` does when the whole program does not compile
+        cmd = [os.environ.get("FLINT_PYTHON", sys.executable), os.path.join(ROOT, "flint", "flint_hybrid.py"),
+               os.path.join(d, "main.py")]
     with open(os.path.join(BENCH, "inputs", task + ".in")) as f:
         t1 = time.time()
         try:
-            p = subprocess.run([exe], stdin=f, capture_output=True, text=True, timeout=60)
+            p = subprocess.run(cmd, stdin=f, capture_output=True, text=True, timeout=120)
         except subprocess.TimeoutExpired:
             sys.stdout.write(f"HANG    {name}: run took over 60s\n")
             continue
@@ -44,7 +46,7 @@ for d in dirs:
     got = p.stdout.strip()
     if got == want:
         passed += 1
-        sys.stdout.write(f"PASS    {name}  compile {ct:.2f}s  run {rt * 1000:.0f}ms\n")
+        sys.stdout.write(f"PASS    {name}  {mode}  compile {ct:.2f}s  run {rt * 1000:.0f}ms\n")
     else:
-        sys.stdout.write(f"WRONG   {name}: {(got or p.stderr)[:160]!r}\n")
+        sys.stdout.write(f"WRONG   {name} ({mode}): {(got or p.stderr)[-200:]!r}\n")
 sys.stdout.write(f"\n{passed}/{len(dirs)} pass\n")

@@ -5,11 +5,16 @@
 #pragma once
 #include <Python.h>
 
+#ifdef FLINT_EXT
+struct PyFail {};  // the Python error indicator is already set
+[[noreturn]] inline void py_fail() { throw PyFail{}; }
+#else
 [[noreturn]] inline void py_fail() {
   flush_out();
   PyErr_Print();
   die("PythonError", "a Python call raised an exception (traceback above)");
 }
+#endif
 
 struct Py {
   PyObject* o = nullptr;
@@ -146,3 +151,99 @@ inline bool py_next(const Py& it, Py& out) {
   out = Py(x);
   return true;
 }
+
+// ---------- Python -> Flint at an extension boundary. A false return means the
+// value does not fit the compiled signature, and the call falls back to CPython.
+inline bool from_py(PyObject* o, i64& out) {
+  if (!PyLong_Check(o) || PyBool_Check(o)) return false;
+  int overflow = 0;
+  out = PyLong_AsLongLongAndOverflow(o, &overflow);
+  return !overflow;
+}
+inline bool from_py(PyObject* o, double& out) {
+  if (PyFloat_Check(o)) { out = PyFloat_AS_DOUBLE(o); return true; }
+  return false;
+}
+inline bool from_py(PyObject* o, bool& out) { if (!PyBool_Check(o)) return false; out = o == Py_True; return true; }
+inline bool from_py(PyObject* o, Str& out) {
+  if (!PyUnicode_Check(o) || !PyUnicode_IS_ASCII(o)) return false;  // Flint strings are bytes; non-ASCII stays in CPython
+  Py_ssize_t n;
+  const char* c = PyUnicode_AsUTF8AndSize(o, &n);
+  out = Str(c, (i64)n);  // a view: the caller keeps the Python string alive for the call
+  return true;
+}
+inline bool from_py(PyObject* o, Py& out) { out = Py::borrow(o); return true; }
+template <class T> bool from_py(PyObject* o, List<T>& out) {
+  if (!PyList_Check(o)) return false;
+  Py_ssize_t n = PyList_GET_SIZE(o);
+  out.v->reserve((size_t)n);
+  for (Py_ssize_t i = 0; i < n; i++) {
+    T x;
+    if (!from_py(PyList_GET_ITEM(o, i), x)) return false;
+    out.v->push_back(x);
+  }
+  return true;
+}
+template <class T> bool from_py(PyObject* o, Set<T>& out) {
+  if (!PySet_Check(o) && !PyFrozenSet_Check(o)) return false;
+  Py it(PyObject_GetIter(o));
+  PyObject* x;
+  while ((x = PyIter_Next(it.o))) { Py hold(x); T v; if (!from_py(x, v)) return false; out.add(v); }
+  return !PyErr_Occurred();
+}
+template <class K, class V> bool from_py(PyObject* o, Dict<K, V>& out) {
+  if (!PyDict_Check(o)) return false;
+  PyObject *k, *v;
+  Py_ssize_t pos = 0;
+  while (PyDict_Next(o, &pos, &k, &v)) {
+    K kk; V vv;
+    if (!from_py(k, kk) || !from_py(v, vv)) return false;
+    out[kk] = vv;
+  }
+  return true;
+}
+template <class... Ts> bool from_py(PyObject* o, std::tuple<Ts...>& out) {
+  if (!PyTuple_Check(o) || PyTuple_GET_SIZE(o) != (Py_ssize_t)sizeof...(Ts)) return false;
+  bool ok = true;
+  Py_ssize_t i = 0;
+  std::apply([&](auto&... x) { ((ok = ok && from_py(PyTuple_GET_ITEM(o, i++), x)), ...); }, out);
+  return ok;
+}
+template <class T> Py to_py(const Set<T>& s) {
+  Py r(PySet_New(nullptr));
+  s.m.each([&](const T& k, auto&) { PySet_Add(r.o, to_py(k).o); });
+  return r;
+}
+
+#ifdef FLINT_EXT
+inline void py_out_hook(const char* p, size_t n) {
+  PyObject* out = PySys_GetObject("stdout");  // borrowed
+  if (!out) return;
+  Py s(PyUnicode_DecodeUTF8(p, (Py_ssize_t)n, "surrogateescape"));
+  Py r(PyObject_CallMethod(out, "write", "O", s.o));
+}
+inline Str py_in_hook() {
+  // The hybrid runner provides __flint_stdin__ so it can replay stdin if a call falls back.
+  Py b(PyImport_ImportModule("builtins"));
+  Py f(PyObject_GetAttrString(b.o, "__flint_stdin__"));
+  Py data(PyObject_CallNoArgs(f.o));
+  char* p;
+  Py_ssize_t n;
+  if (PyBytes_AsStringAndSize(data.o, &p, &n) < 0) py_fail();
+  return mkstr(std::string(p, (size_t)n));
+}
+inline PyObject* py_exc(const char* kind) {
+  std::string k(kind);
+  if (k == "IndexError") return PyExc_IndexError;
+  if (k == "KeyError") return PyExc_KeyError;
+  if (k == "ValueError") return PyExc_ValueError;
+  if (k == "ZeroDivisionError") return PyExc_ZeroDivisionError;
+  if (k == "EOFError") return PyExc_EOFError;
+  if (k == "AssertionError") return PyExc_AssertionError;
+  if (k == "TypeError") return PyExc_TypeError;
+  if (k == "SystemExit") return PyExc_SystemExit;
+  if (k == "FileNotFoundError") return PyExc_FileNotFoundError;
+  if (k == "StopIteration") return PyExc_StopIteration;
+  return PyExc_RuntimeError;
+}
+#endif

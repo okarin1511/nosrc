@@ -50,18 +50,40 @@ template <class T, class... A> T* make(A&&... a) { return new (bump(sizeof(T))) 
 // ---------- output
 
 inline std::string g_out;
+// Inside a CPython extension (FLINT_EXT), output and input go through Python's sys.stdout and sys.stdin.
+inline void (*g_out_hook)(const char*, size_t) = nullptr;
 inline void flush_out() {
-  if (!g_out.empty()) { fwrite(g_out.data(), 1, g_out.size(), stdout); g_out.clear(); }
-  fflush(stdout);
+  if (g_out.empty()) { if (!g_out_hook) fflush(stdout); return; }
+  if (g_out_hook) g_out_hook(g_out.data(), g_out.size());
+  else { fwrite(g_out.data(), 1, g_out.size(), stdout); fflush(stdout); }
+  g_out.clear();
 }
 inline void maybe_flush() { if (g_out.size() > (1 << 16)) flush_out(); }
 
+#ifdef FLINT_EXT
+// In an extension, errors become Python exceptions instead of ending the process.
+struct FlintRaise { const char* kind; std::string msg; };
+[[noreturn]] inline void die(const char* kind, const char* msg) { throw FlintRaise{kind, msg}; }
+[[noreturn]] inline void sys_exit(i64 code = 0) { throw FlintRaise{"SystemExit", std::to_string(code)}; }
+#else
 [[noreturn]] inline void die(const char* kind, const char* msg) {
   flush_out();
   fprintf(stderr, "%s: %s\n", kind, msg);
   exit(1);
 }
 [[noreturn]] inline void sys_exit(i64 code = 0) { flush_out(); exit((int)code); }
+#endif
+
+// 64-bit integer arithmetic. Inside an extension, overflow (where Python would grow the int) hands the call back to CPython.
+#ifdef FLINT_EXT
+inline i64 ck_add(i64 a, i64 b) { i64 r; if (__builtin_add_overflow(a, b, &r)) die("FlintOverflow", "int overflow"); return r; }
+inline i64 ck_sub(i64 a, i64 b) { i64 r; if (__builtin_sub_overflow(a, b, &r)) die("FlintOverflow", "int overflow"); return r; }
+inline i64 ck_mul(i64 a, i64 b) { i64 r; if (__builtin_mul_overflow(a, b, &r)) die("FlintOverflow", "int overflow"); return r; }
+#else
+inline i64 ck_add(i64 a, i64 b) { return a + b; }
+inline i64 ck_sub(i64 a, i64 b) { return a - b; }
+inline i64 ck_mul(i64 a, i64 b) { return a * b; }
+#endif
 
 // ---------- strings: byte strings, views into memory that is never freed
 
@@ -195,8 +217,11 @@ template <class T> struct List {
   void reverse() const { std::reverse(v->begin(), v->end()); }
   void clear() const { v->clear(); }
   List copy() const { List r; *r.v = *v; return r; }
-  i64 index(const T& x) const {
-    for (size_t i = 0; i < v->size(); i++) if ((T)(*v)[i] == x) return (i64)i;
+  i64 index(const T& x, i64 start = 0, i64 stop = NOARG) const {
+    i64 n = size();
+    if (start < 0) start = std::max<i64>(0, start + n);
+    i64 end = stop == NOARG ? n : stop < 0 ? std::max<i64>(0, stop + n) : std::min(stop, n);
+    for (i64 i = start; i < end; i++) if ((T)(*v)[i] == x) return i;
     die("ValueError", "value is not in list");
   }
   i64 count(const T& x) const { i64 c = 0; for (auto& y : *v) c += ((T)y == x); return c; }
@@ -718,9 +743,11 @@ template <class... A> Str pct(Str f, const A&... a) {
 inline Str g_in;
 inline i64 g_pos = 0;
 inline bool g_loaded = false;
+inline Str (*g_in_hook)() = nullptr;
 inline void load_in() {
   if (g_loaded) return;
   g_loaded = true;
+  if (g_in_hook) { g_in = g_in_hook(); return; }
   size_t cap = 1 << 20, n = 0;
   char* b = (char*)malloc(cap);
   while (true) {
