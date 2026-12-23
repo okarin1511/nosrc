@@ -2443,8 +2443,8 @@ def init(target):
     return 0
 
 
-def build_web(path, out):
-    """Compiles to WebAssembly: out.js (an ES module factory) and out.wasm."""
+def build_web(path, out, node=False):
+    """Compiles to WebAssembly: out.js (an ES module factory) and out.wasm; with node=True a script that runs main."""
     cpp = to_cpp(path)
     if cpp.startswith('#include "flint_py.h"'):
         raise FlintError(type("N", (), {"lineno": 1, "col_offset": 0})(), "Python libraries are not available in --web builds")
@@ -2454,8 +2454,9 @@ def build_web(path, out):
         f.write("#include <emscripten.h>\n" + cpp)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     r = subprocess.run([os.environ.get("FLINT_EMCC", "em++"), "-std=c++20", "-O3", "-w", "-include", RUNTIME, src,
-                        "-o", out, "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sALLOW_MEMORY_GROWTH=1",
-                        "-sEXPORTED_RUNTIME_METHODS=HEAPF64,HEAP64", "-sENVIRONMENT=web"],
+                        "-o", out, "-sALLOW_MEMORY_GROWTH=1", "-sSTACK_SIZE=8MB"] +
+                       (["-sENVIRONMENT=node", "-sNODERAWFS=1"] if node else
+                        ["-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sEXPORTED_RUNTIME_METHODS=HEAPF64,HEAP64", "-sENVIRONMENT=web"]),
                        capture_output=True, text=True)
     if r.returncode != 0:
         sys.stderr.write(f"{path}: internal error: emcc rejected generated code ({src})\n")
@@ -2475,8 +2476,9 @@ def main(argv):
             sys.stdout.write(to_cpp(path))
             return 0
         out = None
-        if cmd == "build" and "--web" in argv:
-            build_web(path, argv[argv.index("-o") + 1] if "-o" in argv else os.path.splitext(path)[0] + ".js")
+        if cmd == "build" and ("--web" in argv or "--wasm-node" in argv):
+            build_web(path, argv[argv.index("-o") + 1] if "-o" in argv else os.path.splitext(path)[0] + ".js",
+                      node="--wasm-node" in argv)
             return 0
         if cmd == "build":
             out = argv[argv.index("-o") + 1] if "-o" in argv else os.path.splitext(path)[0]
