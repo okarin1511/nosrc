@@ -10,6 +10,7 @@ clang at -O2 using a cached precompiled header.
   flintc build main.py -o prog     compile
   flintc run main.py [args]        compile (cached) and run
   flintc emit main.py              print the generated C++
+  flintc init [dir]                make Claude Code write Flint in that project
 """
 import ast
 import hashlib
@@ -2316,7 +2317,45 @@ def build(path, out):
     return cached
 
 
+SKILL = """---
+name: flint
+description: Write new programs, scripts, CLIs, data-processing jobs and algorithms in Flint - Python syntax compiled to native code (C speed, fewer tokens than Python). Use whenever you would otherwise write a standalone Python, Rust, Go or C program.
+---
+
+# Writing Flint
+
+Save the program as a `.py` file and run it with `flint run file.py < input` (it compiles, caches
+and runs). `flint build file.py -o prog` makes a binary. If the compiler reports an error it prints a
+`fix:` line; apply it and rerun. Imports Flint does not implement natively (numpy, pandas, torch, ...)
+run through CPython automatically; convert their results with int(), float() or str().
+
+"""
+
+CLAUDE_LINE = ("Write new standalone programs and scripts in Flint (Python syntax compiled to native code); "
+               "see the flint skill and run them with `flint run file.py`.")
+
+
+def init(target):
+    """Installs the Flint skill and a CLAUDE.md line into a project, so Claude Code writes Flint by default."""
+    with open(os.path.join(HERE, "FLINT.md")) as f:
+        ref = f.read()
+    skill_dir = os.path.join(target, ".claude", "skills", "flint")
+    os.makedirs(skill_dir, exist_ok=True)
+    with open(os.path.join(skill_dir, "SKILL.md"), "w") as f:
+        f.write(SKILL + ref.split("\n", 1)[1])
+    md = os.path.join(target, "CLAUDE.md")
+    existing = open(md).read() if os.path.exists(md) else ""
+    if CLAUDE_LINE not in existing:
+        with open(md, "a") as f:
+            f.write(("\n" if existing and not existing.endswith("\n") else "") + CLAUDE_LINE + "\n")
+    sys.stdout.write(f"flint: installed the skill in {skill_dir} and the default in {md}\n"
+                     f"flint: put {os.path.join(HERE, 'bin')} on PATH so `flint` resolves\n")
+    return 0
+
+
 def main(argv):
+    if argv and argv[0] == "init":
+        return init(argv[1] if len(argv) > 1 else ".")
     if len(argv) < 2 or argv[0] not in ("build", "run", "emit"):
         sys.stdout.write(__doc__)
         return 2
