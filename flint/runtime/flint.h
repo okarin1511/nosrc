@@ -44,8 +44,25 @@ template <class T> struct Bump {
   template <class U> bool operator==(const Bump<U>&) const { return true; }
   template <class U> bool operator!=(const Bump<U>&) const { return false; }
 };
-template <class T> using Vec = std::vector<T, Bump<T>>;
-template <class T, class... A> T* make(A&&... a) { return new (bump(sizeof(T))) T(std::forward<A>(a)...); }
+template <class T> using Vec = std::vector<T>;
+
+// Containers are reference-counted handles. A Flint type cannot contain itself, so no cycles
+// can form and counting frees everything. Not atomic: a Flint program is single-threaded.
+template <class T> struct Rc {
+  struct Box { i64 rc; T val; };
+  Box* b = nullptr;
+  Rc() = default;
+  static Rc make() { Rc r; r.b = new Box{1, T()}; return r; }
+  Rc(const Rc& o) : b(o.b) { if (b) b->rc++; }
+  Rc(Rc&& o) noexcept : b(o.b) { o.b = nullptr; }
+  Rc& operator=(const Rc& o) { if (b != o.b) { if (o.b) o.b->rc++; release(); b = o.b; } return *this; }
+  Rc& operator=(Rc&& o) noexcept { if (this != &o) { release(); b = o.b; o.b = nullptr; } return *this; }
+  ~Rc() { release(); }
+  void release() { if (b && --b->rc == 0) delete b; b = nullptr; }
+  T* operator->() const { return &b->val; }
+  T& operator*() const { return b->val; }
+  bool operator==(const Rc& o) const { return b == o.b; }
+};
 
 // ---------- output
 
@@ -180,9 +197,9 @@ template <> struct StoreT<bool> { using type = B8; };
 template <class T> using Store = typename StoreT<T>::type;
 
 template <class T> struct List {
-  Vec<Store<T>>* v;
-  List() : v(make<Vec<Store<T>>>()) {}
-  List(std::initializer_list<T> xs) : v(make<Vec<Store<T>>>()) {
+  Rc<Vec<Store<T>>> v;
+  List() : v(Rc<Vec<Store<T>>>::make()) {}
+  List(std::initializer_list<T> xs) : v(Rc<Vec<Store<T>>>::make()) {
     v->reserve(xs.size());
     for (auto& x : xs) v->push_back(x);
   }
@@ -290,13 +307,28 @@ template <class V> V dflt() { return V(); }
 // itself when the hashes already match. Erased slots become tombstones (-2).
 struct Slot { int32_t e; uint32_t h; };
 template <class K, class V> struct DictImpl {
+  // Dense mode (int keys only): while keys stay small and non-negative, direct[k] holds the entry
+  // index and a lookup is one array read. The first key outside that range switches to hashing.
+  static constexpr bool kInt = std::is_same_v<K, i64>;
   Vec<K> keys;
   std::vector<Store<V>> vals;
   Vec<uint8_t> dead;
   Vec<Slot> slots;
+  Vec<int32_t> direct;
   uint64_t mask = 7;
   i64 live = 0;
-  DictImpl() { slots.assign(8, Slot{-1, 0}); }
+  bool dense = kInt;
+  DictImpl() { if (!kInt) slots.assign(8, Slot{-1, 0}); }
+  i64 find(const K& k) const {
+    if constexpr (kInt) {
+      if (dense) {
+        if ((uint64_t)k < direct.size()) { int32_t e = direct[(size_t)k]; return e >= 0 ? e : -1; }
+        return -1;
+      }
+    }
+    i64 r = find(k, fhash(k));
+    return r >= 0 ? r : -1;
+  }
   i64 find(const K& k, uint64_t h) const {
     uint64_t i = h & mask;
     uint32_t h32 = (uint32_t)(h >> 32);
@@ -318,19 +350,55 @@ template <class K, class V> struct DictImpl {
       slots[i] = Slot{(int32_t)e, (uint32_t)(h >> 32)};
     }
   }
-  Store<V>& ref(const K& k) {
-    uint64_t h = fhash(k);
-    i64 r = find(k, h);
-    if (r >= 0) return vals[r];
-    if ((keys.size() + 1) * 4 > slots.size() * 3) { rebuild(slots.size() * 2); r = find(k, h); }
-    slots[-1 - r] = Slot{(int32_t)keys.size(), (uint32_t)(h >> 32)};
+  void to_hashed() {
+    dense = false;
+    direct = Vec<int32_t>();
+    size_t ns = 8;
+    while (ns * 3 < (keys.size() + 1) * 4) ns *= 2;
+    rebuild(ns);
+  }
+  Store<V>& append(const K& k) {
     keys.push_back(k);
     vals.push_back(dflt<V>());
     dead.push_back(0);
     live++;
     return vals.back();
   }
+  Store<V>& ref(const K& k) {
+    if constexpr (kInt) {
+      if (dense) {
+        if ((uint64_t)k < direct.size()) {
+          int32_t e = direct[(size_t)k];
+          if (e >= 0) return vals[e];
+          direct[(size_t)k] = (int32_t)keys.size();
+          return append(k);
+        }
+        if (k >= 0 && (uint64_t)k < 16 * keys.size() + 65536) {  // at most 4 bytes per possible key
+          direct.resize(std::max<size_t>((size_t)k + 1, direct.size() * 2), -1);
+          direct[(size_t)k] = (int32_t)keys.size();
+          return append(k);
+        }
+        to_hashed();
+      }
+    }
+    uint64_t h = fhash(k);
+    i64 r = find(k, h);
+    if (r >= 0) return vals[r];
+    if ((keys.size() + 1) * 4 > slots.size() * 3) { rebuild(slots.size() * 2); r = find(k, h); }
+    slots[-1 - r] = Slot{(int32_t)keys.size(), (uint32_t)(h >> 32)};
+    return append(k);
+  }
   bool erase(const K& k) {
+    if constexpr (kInt) {
+      if (dense) {
+        i64 e = find(k);
+        if (e < 0) return false;
+        direct[(size_t)k] = -1;
+        dead[e] = 1;
+        live--;
+        return true;
+      }
+    }
     uint64_t h = fhash(k);
     uint64_t i = h & mask;
     while (true) {
@@ -348,22 +416,28 @@ template <class K, class V> struct DictImpl {
 };
 
 template <class K, class V> struct Dict {
-  DictImpl<K, V>* d;
-  Dict() : d(make<DictImpl<K, V>>()) {}
-  Dict(std::initializer_list<std::pair<K, V>> xs) : d(make<DictImpl<K, V>>()) { for (auto& [k, v] : xs) d->ref(k) = v; }
+  Rc<DictImpl<K, V>> d;
+  Dict() : d(Rc<DictImpl<K, V>>::make()) {}
+  Dict(std::initializer_list<std::pair<K, V>> xs) : d(Rc<DictImpl<K, V>>::make()) { for (auto& [k, v] : xs) d->ref(k) = v; }
   i64 size() const { return d->live; }
-  Store<V>& operator[](const K& k) const { return d->ref(k); }
-  bool has(const K& k) const { return d->find(k, fhash(k)) >= 0; }
-  V get(const K& k, const V& dv) const { i64 r = d->find(k, fhash(k)); return r >= 0 ? (V)d->vals[r] : dv; }
+  Store<V>& operator[](const K& k) const {
+    if constexpr (DictImpl<K, V>::kInt) {  // inline fast path: dense key already present
+      auto* im = &*d;
+      if (im->dense && (uint64_t)k < im->direct.size()) { int32_t e = im->direct[(size_t)k]; if (e >= 0) return im->vals[e]; }
+    }
+    return d->ref(k);
+  }
+  bool has(const K& k) const { return d->find(k) >= 0; }
+  V get(const K& k, const V& dv) const { i64 r = d->find(k); return r >= 0 ? (V)d->vals[r] : dv; }
   Store<V>& setdefault(const K& k, const V& dv) const {
-    i64 r = d->find(k, fhash(k));
+    i64 r = d->find(k);
     if (r >= 0) return d->vals[r];
     auto& x = d->ref(k);
     x = dv;
     return x;
   }
   V pop(const K& k) const {
-    i64 r = d->find(k, fhash(k));
+    i64 r = d->find(k);
     if (r < 0) die("KeyError", "key not found");
     V x = d->vals[r];
     d->erase(k);
@@ -410,8 +484,8 @@ template <class T> struct Set {
 
 template <class T> struct Deque {
   struct Impl { Vec<Store<T>> v; size_t head = 0; };
-  Impl* d;
-  Deque() : d(make<Impl>()) {}
+  Rc<Impl> d;
+  Deque() : d(Rc<Impl>::make()) {}
   i64 size() const { return (i64)(d->v.size() - d->head); }
   void append(const T& x) const { d->v.push_back(x); }
   void appendleft(const T& x) const {
@@ -568,6 +642,11 @@ inline void putr(std::string& o, Str s) {
   }
   o += q;
 }
+template <class T> void put(std::string& o, const List<T>& l);
+template <class... Ts> void put(std::string& o, const std::tuple<Ts...>& t);
+template <class K, class V> void put(std::string& o, const Dict<K, V>& d);
+template <class T> void put(std::string& o, const Set<T>& s);
+template <class T> void put(std::string& o, const Deque<T>& q);
 template <class T> void putr(std::string& o, const T& x) { put(o, x); }
 template <class T> void put(std::string& o, const List<T>& l) {
   o += '[';
@@ -782,8 +861,8 @@ inline List<Str> read_lines() { List<Str> r; while (has_line()) r.append(read_li
 
 struct File {
   struct Impl { Str data; i64 pos = 0; FILE* w = nullptr; std::string buf; };
-  Impl* f;
-  File() : f(make<Impl>()) {}
+  Rc<Impl> f;
+  File() : f(Rc<Impl>::make()) {}
   Str read() const { Str r(f->data.p + f->pos, f->data.n - f->pos); f->pos = f->data.n; return r; }
   bool has_line() const { return f->pos < f->data.n; }
   Str readline() const {

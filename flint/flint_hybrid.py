@@ -65,9 +65,28 @@ def called_names(fn):
     return {n.func.id for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
 
 
-def mutates_params(fn):
-    """True if the function may change a list/dict/set it was given (directly or through an alias)."""
-    tainted = {a.arg for a in fn.args.args}
+def mutated_params(fn, fns):
+    """Indexes of fn's parameters it may change, directly, through an alias, or by passing them to a function that does."""
+    out = set()
+    for i, a in enumerate(fn.args.args):
+        if mutates_params(fn, {a.arg}, fns):
+            out.add(i)
+    return out
+
+
+def mutates_params(fn, tainted=None, fns=None, seen=None):
+    """True if fn may change a container named in `tainted` (default: all its parameters)."""
+    seen = (seen or set()) | {fn.name}
+    if fns:
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in fns and n.func.id not in seen:
+                callee = fns[n.func.id]
+                for i, a in enumerate(n.args):
+                    if isinstance(a, ast.Name) and a.id in (tainted or {x.arg for x in fn.args.args}) \
+                            and i < len(callee.args.args) \
+                            and mutates_params(callee, {callee.args.args[i].arg}, fns, seen):
+                        return True
+    tainted = set(tainted) if tainted is not None else {a.arg for a in fn.args.args}
     changed = True
     while changed:
         changed = False
@@ -127,11 +146,13 @@ class Hybrid:
 
     def compile(self, name, sig):
         fns = self.closure(name)
+        by_name = {f.name: f for f in fns}
+        # Only containers that come from Python matter: callees may change what the compiled code created itself.
+        if mutates_params(self.defs[name], None, by_name):
+            return self.no(name, sig, f"{name}() changes a container it was given")
         for f in fns:
             if f.decorator_list:
                 return self.no(name, sig, f"{f.name}() is decorated")
-            if mutates_params(f):
-                return self.no(name, sig, f"{f.name}() changes a container it was given")
             if any(isinstance(n, ast.Global) for n in ast.walk(f)):
                 return self.no(name, sig, f"{f.name}() rebinds a global")
         fn_names = {f.name for f in fns}

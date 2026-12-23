@@ -990,6 +990,12 @@ class Compiler:
                 if kind(a) not in ("int", "str", None):
                     raise FlintError(n, f"{c}() takes a size or a bytes literal")
             return mk("list", mk("int"))
+        if c == "dict.fromkeys":
+            el = self.i_iter(args[0])
+            v = A(1) if nargs > 1 else None
+            if v is None:
+                raise FlintError(n, "dict.fromkeys needs a value in Flint v0", "write dict.fromkeys(keys, 0)")
+            return None if el is None else mk("dict", el, v)
         if c == "dict":
             if nargs:
                 raise FlintError(n, "dict(...) with arguments is not in Flint v0", "use {} and assign keys")
@@ -2144,6 +2150,11 @@ class Compiler:
             return f"deque_from({self.g_aslist(args[0])})"
         if c == "collections.defaultdict":
             return f"{self.ct(tv)}()"
+        if c == "dict.fromkeys":
+            d, val = self.fresh("_d"), self.fresh("_v")
+            lines = []
+            self.g_loop(args[0], lambda o, dd, code, etv: o.append(f"{d}[{code}] = {val};"), lines, 0)
+            return f"([&]() {{ {self.ct(tv)} {d}; {self.ct(arg(tv, 1))} {val} = {G(1)}; {' '.join(lines)} return {d}; }}())"
         if c == "dict":
             return f"{self.ct(tv)}()"
         if c in ("bytearray", "bytes"):
@@ -2575,6 +2586,10 @@ def main(argv):
         t0 = time.time()
         if cmd == "run":
             try:
+                if to_cpp(path).startswith('#include "flint_py.h"'):
+                    # Values from Python libraries would all be dynamic objects; hybrid mode gives the hot
+                    # functions real native types instead.
+                    raise FlintError(type("N", (), {"lineno": 0, "col_offset": 0})(), "uses Python libraries")
                 exe = build(path, None)
             except FlintError as e:
                 # Not compilable as a whole: run it in CPython with loop-heavy functions compiled natively.
