@@ -1068,6 +1068,11 @@ inline void set_argv(int argc, char** argv) { for (int i = 0; i < argc; i++) g_a
 void flint_main();
 inline void* flint_thread(void*) { flint_main(); return nullptr; }
 inline int flint_start() {
+#ifdef __EMSCRIPTEN__
+  flint_main();  // the browser has no big-stack thread; top-level code runs once at load
+  flush_out();
+  return 0;
+#endif
   pthread_attr_t a;
   pthread_attr_init(&a);
   pthread_attr_setstacksize(&a, (size_t)1 << 30);

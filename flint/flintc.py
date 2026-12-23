@@ -10,6 +10,7 @@ clang at -O2 using a cached precompiled header.
   flintc build main.py -o prog     compile
   flintc run main.py [args]        compile (cached) and run
   flintc emit main.py              print the generated C++
+  flintc build main.py --web -o app.js   WebAssembly for the browser (@export functions)
   flintc init [dir]                make Claude Code write Flint in that project
 """
 import ast
@@ -135,6 +136,7 @@ IMPORTABLE = {
     "sys": {"stdin", "stdout", "stderr", "exit", "setrecursionlimit", "maxsize", "argv"},
     "string": {"ascii_lowercase", "ascii_uppercase", "ascii_letters", "digits"},
     "bisect": {"bisect_left", "bisect_right", "insort"},
+    "js": {"export"},
 }
 MATH_FLOAT = {"sqrt", "log", "log2", "log10", "exp", "sin", "cos", "tan", "atan2", "hypot", "fabs", "pow",
               "atan", "asin", "acos"}
@@ -158,6 +160,7 @@ class Fn:
         self.globals = set()
         self.called = False
         self.returns_value = False
+        self.export = False
 
 
 def assigned_names(body):
@@ -270,6 +273,13 @@ class Compiler:
                 if s.name in self.fns:
                     raise FlintError(s, f"function {s.name} is defined twice")
                 self.fns[s.name] = Fn(s)
+                for dec in s.decorator_list:
+                    if not (isinstance(dec, ast.Name) and dec.id == "export"):
+                        raise FlintError(dec, "the only decorator is @export (from js import export)")
+                    fn = self.fns[s.name]
+                    fn.export = fn.called = True
+                    if any(a.annotation is None for a in s.args.args):
+                        raise FlintError(s, f"exported {s.name}() needs annotated parameters", "e.g. def step(dt: float) -> list[float]:")
             elif isinstance(s, ast.Import):
                 for a in s.names:
                     if a.name in MODULES and a.name in IMPORTABLE:
@@ -1294,6 +1304,24 @@ class Compiler:
             out.append("}")
             out.append("")
         self.cur = None
+        exported = [fn for fn in called if fn.export]
+        if exported:
+            out.append("#ifdef __EMSCRIPTEN__")
+            out.append("static i64 g_ret_len = 0;")
+            out.append('extern "C" EMSCRIPTEN_KEEPALIVE double fl_ret_len() { return (double)g_ret_len; }')
+            for fn in exported:
+                ps = ", ".join(f"double a{i}" for i in range(len(fn.params)))
+                call = f"f_{fn.name}(" + ", ".join(f"({self.ct(fn.ptv[p])})a{i}" for i, p in enumerate(fn.params)) + ")"
+                rk = kind(fn.ret) if fn.returns_value else "none"
+                if rk == "list":
+                    et = self.ct(arg(fn.ret, 0))
+                    out.append(f'extern "C" EMSCRIPTEN_KEEPALIVE {et}* fl_{fn.name}({ps}) {{ auto r = {call}; g_ret_len = len(r); return ({et}*)r.v->data(); }}')
+                elif rk in ("int", "float", "bool"):
+                    out.append(f'extern "C" EMSCRIPTEN_KEEPALIVE double fl_{fn.name}({ps}) {{ return (double){call}; }}')
+                else:
+                    out.append(f'extern "C" EMSCRIPTEN_KEEPALIVE void fl_{fn.name}({ps}) {{ {call}; }}')
+            out.append("#endif")
+            out.append("")
         out.append("void flint_main() {")
         self.g_block(self.main_body, out, 1)
         out.append("}")
@@ -2415,6 +2443,26 @@ def init(target):
     return 0
 
 
+def build_web(path, out):
+    """Compiles to WebAssembly: out.js (an ES module factory) and out.wasm."""
+    cpp = to_cpp(path)
+    if cpp.startswith('#include "flint_py.h"'):
+        raise FlintError(type("N", (), {"lineno": 1, "col_offset": 0})(), "Python libraries are not available in --web builds")
+    os.makedirs(CACHE, exist_ok=True)
+    src = os.path.join(CACHE, "web-" + hashlib.sha1(cpp.encode()).hexdigest()[:16] + ".cpp")
+    with open(src, "w") as f:
+        f.write("#include <emscripten.h>\n" + cpp)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    r = subprocess.run([os.environ.get("FLINT_EMCC", "em++"), "-std=c++20", "-O3", "-w", "-include", RUNTIME, src,
+                        "-o", out, "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sALLOW_MEMORY_GROWTH=1",
+                        "-sEXPORTED_RUNTIME_METHODS=HEAPF64,HEAP64", "-sENVIRONMENT=web"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.stderr.write(f"{path}: internal error: emcc rejected generated code ({src})\n")
+        sys.stderr.write("\n".join(r.stderr.splitlines()[:12]) + "\n")
+        sys.exit(2)
+
+
 def main(argv):
     if argv and argv[0] == "init":
         return init(argv[1] if len(argv) > 1 else ".")
@@ -2427,6 +2475,9 @@ def main(argv):
             sys.stdout.write(to_cpp(path))
             return 0
         out = None
+        if cmd == "build" and "--web" in argv:
+            build_web(path, argv[argv.index("-o") + 1] if "-o" in argv else os.path.splitext(path)[0] + ".js")
+            return 0
         if cmd == "build":
             out = argv[argv.index("-o") + 1] if "-o" in argv else os.path.splitext(path)[0]
         t0 = time.time()
