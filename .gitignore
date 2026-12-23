@@ -6,3 +6,4 @@ node_modules/
 experiments/langbench/inputs/
 experiments/langbench/out/
 experiments/langbench/results-[0-9]*.json
+.pyenv/

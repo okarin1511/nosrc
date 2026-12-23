@@ -21,8 +21,12 @@ for d in dirs:
     task = name.split("-")[0]
     exe = os.path.join(d, "flint_prog")
     t0 = time.time()
-    r = subprocess.run([sys.executable, FLINTC, "build", os.path.join(d, "main.py"), "-o", exe],
-                       capture_output=True, text=True)
+    try:
+        r = subprocess.run([sys.executable, FLINTC, "build", os.path.join(d, "main.py"), "-o", exe],
+                           capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        sys.stdout.write(f"HANG    {name}: compile took over 60s\n")
+        continue
     ct = time.time() - t0
     if r.returncode != 0:
         lines = [l for l in r.stderr.splitlines() if l.strip()]
@@ -30,7 +34,11 @@ for d in dirs:
         continue
     with open(os.path.join(BENCH, "inputs", task + ".in")) as f:
         t1 = time.time()
-        p = subprocess.run([exe], stdin=f, capture_output=True, text=True, timeout=60)
+        try:
+            p = subprocess.run([exe], stdin=f, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            sys.stdout.write(f"HANG    {name}: run took over 60s\n")
+            continue
         rt = time.time() - t1
     want = open(os.path.join(BENCH, "inputs", task + ".out")).read().strip()
     got = p.stdout.strip()

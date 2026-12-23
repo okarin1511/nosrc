@@ -114,6 +114,9 @@ def unify(a, b, node):
             a, b = b, a
         b.parent = a
         return
+    if "py" in (ka, kb):
+        raise FlintError(node, f"a Python value meets a Flint {kb if ka == 'py' else ka}",
+                         "convert at the boundary with int(...), float(...) or str(...)")
     raise FlintError(node, f"type mismatch: {show(a)} vs {show(b)}",
                      "a Flint variable, list element or dict value holds one type; use a separate name")
 
@@ -216,6 +219,8 @@ class Compiler:
         self.scopes = []
         self.final = False
         self.tmp = 0
+        self.pymods = {}    # local name -> Python module, e.g. np -> numpy
+        self.pyfrom = {}    # local name -> (module, attr) from `from numpy import array`
 
     # ----- name resolution
 
@@ -235,7 +240,7 @@ class Compiler:
     def canonical(self, node):
         """Dotted builtin name for a Name/Attribute chain, e.g. 'math.sqrt', or None."""
         if isinstance(node, ast.Name):
-            if self.lookup(node.id, node) or node.id in self.fns:
+            if self.lookup(node.id, node) or node.id in self.fns or node.id in self.pymods or node.id in self.pyfrom:
                 return None
             if node.id in self.names:
                 return self.names[node.id]
@@ -262,16 +267,21 @@ class Compiler:
                 self.fns[s.name] = Fn(s)
             elif isinstance(s, ast.Import):
                 for a in s.names:
-                    if a.name not in MODULES:
-                        raise FlintError(s, f"module {a.name} is not available in Flint v0",
-                                         "available: " + ", ".join(sorted(MODULES)))
-                    if a.asname:
-                        self.names[a.asname] = a.name
+                    if a.name in MODULES and a.name in IMPORTABLE:
+                        if a.asname:
+                            self.names[a.asname] = a.name
+                    else:
+                        # Not native: call it through embedded CPython.
+                        local = a.asname or a.name.split(".")[0]
+                        self.pymods[local] = a.name if a.asname else a.name.split(".")[0]
             elif isinstance(s, ast.ImportFrom):
                 for a in s.names:
-                    if a.name not in IMPORTABLE.get(s.module, ()):
+                    if s.module in IMPORTABLE and a.name in IMPORTABLE[s.module]:
+                        self.names[a.asname or a.name] = f"{s.module}.{a.name}"
+                    elif s.module in IMPORTABLE:
                         raise FlintError(s, f"{s.module}.{a.name} is not available in Flint v0")
-                    self.names[a.asname or a.name] = f"{s.module}.{a.name}"
+                    else:
+                        self.pyfrom[a.asname or a.name] = (s.module, a.name)
         main_body = [s for s in tree.body if not isinstance(s, (ast.FunctionDef, ast.Import, ast.ImportFrom))]
         for s in main_body:
             if isinstance(s, ast.Assign) and len(s.targets) == 1 and isinstance(s.targets[0], ast.Name):
@@ -431,6 +441,10 @@ class Compiler:
                 self.need(t, "the value being unpacked")
             else:
                 raise FlintError(t, f"cannot unpack a {show(v)}")
+        elif isinstance(t, ast.Attribute) and kind(self.ex(t.value)) == "py":
+            pass
+        elif isinstance(t, ast.Subscript) and kind(self.ex(t.value)) == "py":
+            self.i_pykey(t.slice)
         elif isinstance(t, ast.Subscript):
             c = self.ex(t.value)
             k = kind(c)
@@ -490,6 +504,12 @@ class Compiler:
             if b is not None:
                 self.bind[id(n)] = b[1]
                 return b[0]
+            if n.id in self.pymods:
+                self.bind[id(n)] = f"pm_{n.id}()"
+                return mk("py")
+            if n.id in self.pyfrom:
+                self.bind[id(n)] = f"pf_{n.id}()"
+                return mk("py")
             c = self.canonical(n)
             if c in ("math.inf", "math.pi", "math.e"):
                 return mk("float")
@@ -514,6 +534,8 @@ class Compiler:
                 return mk("int")
             if c and c.startswith("string."):
                 return mk("str")
+            if c is None and kind(self.ex(n.value)) == "py":
+                return mk("py")
             raise FlintError(n, f"attribute .{n.attr} is not supported here")
         if isinstance(n, ast.BinOp):
             return self.binop_type(n, n.op, self.ex(n.left), self.ex(n.right))
@@ -522,7 +544,7 @@ class Compiler:
             if isinstance(n.op, ast.Not):
                 return mk("bool")
             if isinstance(n.op, ast.Invert):
-                return mk("int")
+                return mk("int") if kind(o) != "py" else o
             if kind(o) == "bool":
                 return mk("int")
             return o
@@ -537,6 +559,9 @@ class Compiler:
                 unify(r, t, v)
             return r
         if isinstance(n, ast.Compare):
+            kinds = [kind(self.ex(x)) for x in [n.left] + n.comparators]
+            if "py" in kinds and len(n.ops) == 1 and not isinstance(n.ops[0], (ast.In, ast.NotIn)):
+                return mk("py")
             prev = self.ex(n.left)
             for op, c in zip(n.ops, n.comparators):
                 ct = self.ex(c)
@@ -558,6 +583,9 @@ class Compiler:
         if isinstance(n, ast.Subscript):
             c = self.ex(n.value)
             k = kind(c)
+            if k == "py":
+                self.i_pykey(n.slice)
+                return mk("py")
             if isinstance(n.slice, ast.Slice):
                 for p in (n.slice.lower, n.slice.upper, n.slice.step):
                     if p is not None:
@@ -626,6 +654,15 @@ class Compiler:
                 raise FlintError(n, msg, fix)
         raise FlintError(n, f"{type(n).__name__} expressions are not in Flint v0")
 
+    def i_pykey(self, key):
+        for e in (key.elts if isinstance(key, ast.Tuple) else [key]):
+            if isinstance(e, ast.Slice):
+                for p in (e.lower, e.upper, e.step):
+                    if p is not None:
+                        self.ex(p)
+            else:
+                self.ex(e)
+
     def const_int(self, n):
         if isinstance(n, ast.Constant) and isinstance(n.value, int):
             return n.value
@@ -635,6 +672,8 @@ class Compiler:
 
     def binop_type(self, n, op, a, b):
         ka, kb = kind(a), kind(b)
+        if "py" in (ka, kb):
+            return mk("py")
         if ka is None or kb is None:
             if isinstance(op, ast.Div):
                 return mk("float")
@@ -744,6 +783,8 @@ class Compiler:
             return mk("str")
         if k == "stdin":
             return mk("str")
+        if k == "py":
+            return mk("py")
         if k == "tuple":
             elts = arg_list(t)
             r = TV()
@@ -767,9 +808,15 @@ class Compiler:
         if c is not None and c not in MODULES:
             self.ck[id(n)] = ("b", c)
             return self.i_builtin(n, c, n.args, kw)
+        if isinstance(f, ast.Name) and (f.id in self.pymods or f.id in self.pyfrom or
+                                        (self.lookup(f.id, f) and kind(self.lookup(f.id, f)[0]) == "py")):
+            self.ex(f)
+            return self.i_pycall(n, kw)
         if isinstance(f, ast.Attribute):
             recv = self.ex(f.value)
             k = kind(recv)
+            if k == "py":
+                return self.i_pycall(n, kw)
             if k is None:
                 for a in n.args:
                     if not isinstance(a, ast.Lambda):
@@ -778,6 +825,16 @@ class Compiler:
             self.ck[id(n)] = ("m", k, f.attr)
             return self.i_method(n, recv, k, f.attr, n.args, kw)
         raise FlintError(n, "unsupported call", "call a top-level def or a listed builtin")
+
+    def i_pycall(self, n, kw):
+        self.ck[id(n)] = ("py",)
+        for a in n.args:
+            if isinstance(a, ast.Lambda):
+                raise FlintError(a, "Flint cannot pass a lambda to Python yet")
+            self.ex(a)
+        for v in kw.values():
+            self.ex(v)
+        return mk("py")
 
     def i_user(self, n, fn, kw):
         fn.called = True
@@ -1162,6 +1219,8 @@ class Compiler:
             return "std::tuple<" + ", ".join(self.ct(x) for x in t.a) + ">"
         if k == "none":
             return "void"
+        if k == "py":
+            return "Py"
         return "i64"
 
     def t(self, n):
@@ -1175,6 +1234,10 @@ class Compiler:
 
     def generate(self):
         out = ["// generated by flintc", ""]
+        for local, mod in self.pymods.items():
+            out.append(f'static Py& pm_{local}() {{ static Py* m = new Py(py_import("{mod}")); return *m; }}')
+        for local, (mod, attr) in self.pyfrom.items():
+            out.append(f'static Py& pf_{local}() {{ static Py* f = new Py(py_attr(py_import("{mod}"), "{attr}")); return *f; }}')
         for name, (tv, cname) in self.globals.items():
             if kind(tv) == "none":
                 continue
@@ -1198,7 +1261,10 @@ class Compiler:
         self.g_block(self.main_body, out, 1)
         out.append("}")
         out.append("")
-        out.append("int main() { return flint_start(); }")
+        if self.pymods or self.pyfrom:
+            out.append('int main() { flint_main(); flush_out(); if (Py_IsInitialized()) PyRun_SimpleString("import sys; sys.stdout.flush()"); _exit(0); }')
+        else:
+            out.append("int main() { return flint_start(); }")
         return "\n".join(out) + "\n"
 
     def signature(self, fn):
@@ -1295,6 +1361,10 @@ class Compiler:
         ind = "  " * d
         if isinstance(t, ast.Name):
             out.append(f"{ind}{self.bind[id(t)]} = {code};")
+        elif isinstance(t, ast.Attribute):
+            out.append(f'{ind}py_setattr({self.g(t.value)}, "{t.attr}", {code});')
+        elif isinstance(t, ast.Subscript) and kind(self.t(t.value)) == "py":
+            out.append(f"{ind}py_setitem({self.g(t.value)}, {self.g_pykey(t.slice)}, {code});")
         elif isinstance(t, ast.Subscript) and isinstance(t.slice, ast.Slice):
             sl = t.slice
             p = [self.g(x) if x is not None else "NOARG" for x in (sl.lower, sl.upper)]
@@ -1442,6 +1512,13 @@ class Compiler:
             return
         t = self.t(it)
         k = kind(t)
+        if k == "py":
+            it_v, el_v = self.fresh("_pi"), self.fresh("_pv")
+            out.append(f"{ind}{{ Py {it_v} = py_iter({self.g(it)}); Py {el_v};")
+            out.append(f"{ind}while (py_next({it_v}, {el_v})) {{")
+            body(out, d + 1, el_v, mk("py"))
+            out.append(f"{ind}}} }}")
+            return
         if k == "stdin":
             out.append(f"{ind}while (has_line()) {{")
             body(out, d + 1, "read_line_nl()", mk("str"))
@@ -1552,6 +1629,8 @@ class Compiler:
                 return self.bind[id(n)]
             return self.g_const_name(self.canonical(n), n)
         if isinstance(n, ast.Attribute):
+            if kind(tv) == "py" and self.canonical(n) is None:
+                return f'py_attr({self.g(n.value)}, "{n.attr}")'
             return self.g_const_name(self.canonical(n), n)
         if isinstance(n, ast.BinOp):
             return self.g_binop(n)
@@ -1559,6 +1638,8 @@ class Compiler:
             o = self.g(n.operand)
             if isinstance(n.op, ast.Not):
                 return f"(!{self.truth(n.operand)})"
+            if isinstance(n.op, ast.USub) and kind(self.t(n.operand)) == "py":
+                return f"py_neg({o})"
             if isinstance(n.op, ast.USub):
                 return f"(-(i64){o})" if kind(self.t(n.operand)) == "bool" else f"(-{o})"
             if isinstance(n.op, ast.UAdd):
@@ -1577,6 +1658,9 @@ class Compiler:
                 else:
                     code = f"([&]() {{ {ct} {tmp} = {self.g(v)}; return !truthy({tmp}) ? {tmp} : {code}; }}())"
             return code
+        if isinstance(n, ast.Compare) and kind(tv) == "py":
+            pyops = {ast.Eq: "Py_EQ", ast.NotEq: "Py_NE", ast.Lt: "Py_LT", ast.LtE: "Py_LE", ast.Gt: "Py_GT", ast.GtE: "Py_GE"}
+            return f"py_cmp({pyops[type(n.ops[0])]}, {self.g(n.left)}, {self.g(n.comparators[0])})"
         if isinstance(n, ast.Compare):
             parts = []
             left = n.left
@@ -1592,6 +1676,8 @@ class Compiler:
         if isinstance(n, ast.Subscript):
             c = self.g(n.value)
             k = kind(self.t(n.value))
+            if k == "py":
+                return f"py_getitem({c}, {self.g_pykey(n.slice)})"
             if isinstance(n.slice, ast.Slice):
                 sl = n.slice
                 p = [self.g(x) if x is not None else "NOARG" for x in (sl.lower, sl.upper)]
@@ -1622,6 +1708,16 @@ class Compiler:
             return self.g_fstring(n.values)
         raise FlintError(n, f"cannot compile {type(n).__name__}")
 
+    def g_pykey(self, key):
+        def one(e):
+            if isinstance(e, ast.Slice):
+                p = [self.g(x) if x is not None else "NOARG" for x in (e.lower, e.upper)]
+                return f"py_slice({p[0]}, {p[1]}, {self.g(e.step) if e.step is not None else 1})"
+            return f"to_py({self.g(e)})"
+        if isinstance(key, ast.Tuple):
+            return f"to_py(std::make_tuple({', '.join(one(e) for e in key.elts)}))"
+        return one(key)
+
     def g_const_name(self, c, n):
         consts = {"math.inf": "INFINITY", "math.pi": "M_PI", "math.e": "M_E", "math.tau": "(2 * M_PI)",
                   "sys.maxsize": "INT64_MAX",
@@ -1639,6 +1735,11 @@ class Compiler:
         a, b = self.g(n.left), self.g(n.right)
         ka, kb = kind(self.t(n.left)), kind(self.t(n.right))
         op = n.op
+        if "py" in (ka, kb):
+            names = {ast.Add: "ADD", ast.Sub: "SUB", ast.Mult: "MUL", ast.Div: "DIV", ast.FloorDiv: "FDIV",
+                     ast.Mod: "MOD", ast.Pow: "POW", ast.MatMult: "MATMUL", ast.BitAnd: "AND", ast.BitOr: "OR",
+                     ast.BitXor: "XOR", ast.LShift: "LSH", ast.RShift: "RSH"}
+            return f"py_bin(P_{names[type(op)]}, {a}, {b})"
         if ka == "str" and isinstance(op, ast.Mod):
             vals = n.right.elts if isinstance(n.right, ast.Tuple) else [n.right]
             return f"pct({a}, {', '.join(self.g(v) for v in vals)})"
@@ -1690,6 +1791,12 @@ class Compiler:
 
     def g_cmp(self, op, l, r):
         a, b = self.g(l), self.g(r)
+        if "py" in (kind(self.t(l)), kind(self.t(r))) and not isinstance(op, (ast.In, ast.NotIn)):
+            pyops = {ast.Eq: "Py_EQ", ast.NotEq: "Py_NE", ast.Lt: "Py_LT", ast.LtE: "Py_LE", ast.Gt: "Py_GT", ast.GtE: "Py_GE"}
+            return f"truthy(py_cmp({pyops[type(op)]}, {a}, {b}))"
+        if isinstance(op, (ast.In, ast.NotIn)) and kind(self.t(r)) == "py":
+            code = f"py_contains({b}, {a})"
+            return f"(!{code})" if isinstance(op, ast.NotIn) else code
         if isinstance(op, (ast.In, ast.NotIn)):
             how = self.itk.get(id(r))
             if isinstance(r, ast.Call) and self.canonical(r.func) == "range":
@@ -1837,6 +1944,12 @@ class Compiler:
                 if p not in vals:
                     vals[p] = self.g(dflt)
             return f"f_{fn.name}({', '.join(f'({self.ct(fn.ptv[p])})({vals[p]})' for p in fn.params)})"
+        if tag[0] == "py":
+            f = n.func
+            fc = f'py_attr({self.g(f.value)}, "{f.attr}")' if isinstance(f, ast.Attribute) else self.g(f)
+            pa = ", ".join(f"to_py({self.g(a)})" for a in args)
+            pk = ", ".join(f'{{"{k}", to_py({self.g(v)})}}' for k, v in kw.items())
+            return f"py_call({fc}, {{{pa}}}{', {' + pk + '}' if pk else ''})"
         if tag[0] == "b":
             return self.g_builtin(n, tag[1], args, kw)
         return self.g_method(n, tag[1], tag[2], self.g(n.func.value), args, kw)
@@ -1905,6 +2018,8 @@ class Compiler:
             return f"{G(0)}.next()"
         if c in ("sum", "min", "max", "any", "all"):
             return self.g_reduce(n, c, args, kw)
+        if args and c in ("int", "float", "str", "bool") and kind(self.t(args[0])) == "py":
+            return {"int": "py_int", "float": "py_float", "str": "py_str", "bool": "truthy"}[c] + f"({G(0)})"
         if c == "int":
             if not args:
                 return "(i64)0"
@@ -2156,7 +2271,8 @@ def to_cpp(path):
                          f"syntax error: {e.msg}")
     c = Compiler(path)
     c.infer(tree)
-    return c.generate()
+    cpp = c.generate()
+    return ('#include "flint_py.h"\n' + cpp) if (c.pymods or c.pyfrom) else cpp
 
 
 def pch():
@@ -2180,8 +2296,13 @@ def build(path, out):
         src = os.path.join(CACHE, f"src-{key}.cpp")
         with open(src, "w") as f:
             f.write(cpp)
-        r = subprocess.run([CXX] + CXXFLAGS + ["-include-pch", pch(), "-include", RUNTIME, src, "-o", cached + ".tmp"],
-                           capture_output=True, text=True)
+        cmd = [CXX] + CXXFLAGS + ["-include-pch", pch(), "-include", RUNTIME, src, "-o", cached + ".tmp"]
+        if cpp.startswith('#include "flint_py.h"'):
+            pc = os.environ.get("FLINT_PYCONFIG", "python3-config")
+            inc = subprocess.run([pc, "--includes"], capture_output=True, text=True).stdout.split()
+            ld = subprocess.run([pc, "--embed", "--ldflags"], capture_output=True, text=True).stdout.split()
+            cmd += ["-I", os.path.dirname(RUNTIME)] + inc + ld
+        r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0:
             sys.stderr.write(f"{path}: internal error: the C++ backend rejected generated code ({src})\n")
             sys.stderr.write("\n".join(r.stderr.splitlines()[:12]) + "\n")
