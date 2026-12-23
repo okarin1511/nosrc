@@ -10,7 +10,7 @@
     "buildMs": 177.04212499999994,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-flint-1",
-    "runMs": 29.32741700000001
+    "runMs": 33.77325
   },
   {
     "task": "logs",
@@ -23,7 +23,7 @@
     "buildMs": 521.9826249999996,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-flint-1",
-    "runMs": 195.327583
+    "runMs": 154.37445899999994
   },
   {
     "task": "intervals",
@@ -36,7 +36,7 @@
     "buildMs": 318.00812499999984,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-flint-1",
-    "runMs": 101.476042
+    "runMs": 79.55662499999994
   },
   {
     "task": "grid",
@@ -49,7 +49,7 @@
     "buildMs": 213.5610830000005,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-flint-1",
-    "runMs": 68.54795799999988
+    "runMs": 65.83408299999996
   },
   {
     "task": "primes",
@@ -62,7 +62,7 @@
     "buildMs": 175.50487500000054,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-flint-1",
-    "runMs": 60.13095899999985
+    "runMs": 49.35425000000009
   },
   {
     "task": "wordfreq",
@@ -75,7 +75,7 @@
     "buildMs": 359.4572079999998,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-flint-2",
-    "runMs": 121.54137500000002
+    "runMs": 100.8583329999999
   },
   {
     "task": "primes",
@@ -88,7 +88,7 @@
     "buildMs": 174.47041699999954,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-flint-2",
-    "runMs": 58.55545899999993
+    "runMs": 49.37804200000005
   },
   {
     "task": "wordfreq",
@@ -101,7 +101,7 @@
     "buildMs": 339.0084160000006,
     "status": "wrong",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-flint-1",
-    "runMs": 101.83187499999985,
+    "runMs": 78.017875,
     "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n"
   },
   {
@@ -115,7 +115,7 @@
     "buildMs": 269.54595900000004,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-flint-2",
-    "runMs": 29.336207999999715
+    "runMs": 35.320624999999836
   },
   {
     "task": "grid",
@@ -128,7 +128,7 @@
     "buildMs": 50.62854199999947,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-flint-2",
-    "runMs": 68.05058300000019
+    "runMs": 67.10258299999987
   },
   {
     "task": "logs",
@@ -141,7 +141,7 @@
     "buildMs": 530.6325000000006,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-flint-2",
-    "runMs": 184.81333300000006
+    "runMs": 153.864333
   },
   {
     "task": "intervals",
@@ -154,6 +154,6 @@
     "buildMs": 348.33391699999993,
     "status": "pass",
     "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-flint-2",
-    "runMs": 104.94045799999958
+    "runMs": 83.50295800000004
   }
 ]

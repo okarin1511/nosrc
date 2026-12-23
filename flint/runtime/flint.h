@@ -65,6 +65,9 @@ inline void maybe_flush() { if (g_out.size() > (1 << 16)) flush_out(); }
 
 // ---------- strings: byte strings, views into memory that is never freed
 
+inline uint64_t r8(const unsigned char* p) { uint64_t v; memcpy(&v, p, 8); return v; }
+inline uint64_t r4(const unsigned char* p) { uint32_t v; memcpy(&v, p, 4); return v; }
+
 struct Str {
   const char* p = "";
   i64 n = 0;
@@ -77,7 +80,16 @@ inline Str mkstr(const std::string& s) {
   m[s.size()] = 0;
   return Str(m, (i64)s.size());
 }
-inline bool operator==(Str a, Str b) { return a.n == b.n && (a.p == b.p || memcmp(a.p, b.p, a.n) == 0); }
+inline bool operator==(Str a, Str b) {
+  if (a.n != b.n) return false;
+  const unsigned char* x = (const unsigned char*)a.p;
+  const unsigned char* y = (const unsigned char*)b.p;
+  size_t n = (size_t)a.n;
+  if (n >= 8 && n <= 16) return r8(x) == r8(y) && r8(x + n - 8) == r8(y + n - 8);
+  if (n >= 4 && n < 8) return r4(x) == r4(y) && r4(x + n - 4) == r4(y + n - 4);
+  if (n < 4) { for (size_t i = 0; i < n; i++) if (x[i] != y[i]) return false; return true; }
+  return memcmp(x, y, n) == 0;
+}
 inline bool operator!=(Str a, Str b) { return !(a == b); }
 inline int scmp(Str a, Str b) {
   int c = memcmp(a.p, b.p, (size_t)std::min(a.n, b.n));
@@ -101,13 +113,28 @@ inline uint64_t mix(uint64_t x) {
 inline uint64_t fhash(i64 x) { return mix((uint64_t)x); }
 inline uint64_t fhash(bool x) { return mix(x); }
 inline uint64_t fhash(double x) { uint64_t u; memcpy(&u, &x, 8); return mix(u); }
+inline uint64_t mum(uint64_t a, uint64_t b) { __uint128_t r = (__uint128_t)a * b; return (uint64_t)(r >> 64) ^ (uint64_t)r; }
+// wyhash-style: fixed-size overlapping loads, no calls for short keys.
 inline uint64_t fhash(Str s) {
-  uint64_t h = 0x9E3779B97F4A7C15ULL ^ (uint64_t)s.n;
-  i64 i = 0;
-  for (; i + 8 <= s.n; i += 8) { uint64_t w; memcpy(&w, s.p + i, 8); h = (h ^ w) * 0x100000001b3ULL; h ^= h >> 29; }
-  uint64_t w = 0;
-  memcpy(&w, s.p + i, (size_t)(s.n - i));
-  return mix((h ^ w) * 0x100000001b3ULL);
+  const unsigned char* p = (const unsigned char*)s.p;
+  size_t n = (size_t)s.n;
+  uint64_t a, b, seed = 0x9E3779B97F4A7C15ULL;
+  if (n <= 16) {
+    if (n >= 4) {
+      size_t q = (n >> 3) << 2;
+      a = (r4(p) << 32) | r4(p + q);
+      b = (r4(p + n - 4) << 32) | r4(p + n - 4 - q);
+    } else if (n > 0) {
+      a = ((uint64_t)p[0] << 16) | ((uint64_t)p[n >> 1] << 8) | p[n - 1];
+      b = 0;
+    } else a = b = 0;
+  } else {
+    size_t i = n;
+    while (i > 16) { seed = mum(r8(p) ^ 0xa0761d6478bd642fULL, r8(p + 8) ^ seed); p += 16; i -= 16; }
+    a = r8(p + i - 16);
+    b = r8(p + i - 8);
+  }
+  return mum(a ^ 0xa0761d6478bd642fULL, b ^ seed ^ n ^ 0xe7037ed1a0b428dbULL);
 }
 template <class... Ts> uint64_t fhash(const std::tuple<Ts...>& t) {
   uint64_t h = 0;
@@ -118,7 +145,16 @@ template <class... Ts> uint64_t fhash(const std::tuple<Ts...>& t) {
 // ---------- list: List<bool> stores bytes so element references work
 
 template <class T> struct StoreT { using type = T; };
-template <> struct StoreT<bool> { using type = uint8_t; };
+// A byte-sized bool that, unlike uint8_t, does not alias every other object,
+// so the optimizer can keep list metadata in registers across stores.
+struct B8 {
+  uint8_t x = 0;
+  B8() = default;
+  B8(bool b) : x(b) {}
+  operator bool() const { return x; }
+  B8& operator=(bool b) { x = b; return *this; }
+};
+template <> struct StoreT<bool> { using type = B8; };
 template <class T> using Store = typename StoreT<T>::type;
 
 template <class T> struct List {
@@ -225,32 +261,36 @@ template <class T> List<T> l_range(i64 a, i64 b, i64 s = 1) {
 
 template <class V> V dflt() { return V(); }
 
+// Each slot carries 32 bits of the key's hash, so a probe only touches the key
+// itself when the hashes already match. Erased slots become tombstones (-2).
+struct Slot { int32_t e; uint32_t h; };
 template <class K, class V> struct DictImpl {
   Vec<K> keys;
   std::vector<Store<V>> vals;
-  Vec<uint64_t> hashes;
   Vec<uint8_t> dead;
-  Vec<int32_t> slots;
+  Vec<Slot> slots;
   uint64_t mask = 7;
   i64 live = 0;
-  DictImpl() { slots.assign(8, -1); }
+  DictImpl() { slots.assign(8, Slot{-1, 0}); }
   i64 find(const K& k, uint64_t h) const {
     uint64_t i = h & mask;
+    uint32_t h32 = (uint32_t)(h >> 32);
     while (true) {
-      int32_t e = slots[i];
-      if (e < 0) return -1 - (i64)i;
-      if (hashes[e] == h && !dead[e] && keys[e] == k) return e;
+      Slot sl = slots[i];
+      if (sl.e == -1) return -1 - (i64)i;
+      if (sl.e >= 0 && sl.h == h32 && keys[sl.e] == k) return sl.e;
       i = (i + 1) & mask;
     }
   }
   void rebuild(size_t ns) {
-    slots.assign(ns, -1);
+    slots.assign(ns, Slot{-1, 0});
     mask = ns - 1;
     for (size_t e = 0; e < keys.size(); e++) {
       if (dead[e]) continue;
-      uint64_t i = hashes[e] & mask;
-      while (slots[i] >= 0) i = (i + 1) & mask;
-      slots[i] = (int32_t)e;
+      uint64_t h = fhash(keys[e]);
+      uint64_t i = h & mask;
+      while (slots[i].e != -1) i = (i + 1) & mask;
+      slots[i] = Slot{(int32_t)e, (uint32_t)(h >> 32)};
     }
   }
   Store<V>& ref(const K& k) {
@@ -258,20 +298,27 @@ template <class K, class V> struct DictImpl {
     i64 r = find(k, h);
     if (r >= 0) return vals[r];
     if ((keys.size() + 1) * 4 > slots.size() * 3) { rebuild(slots.size() * 2); r = find(k, h); }
-    slots[-1 - r] = (int32_t)keys.size();
+    slots[-1 - r] = Slot{(int32_t)keys.size(), (uint32_t)(h >> 32)};
     keys.push_back(k);
     vals.push_back(dflt<V>());
-    hashes.push_back(h);
     dead.push_back(0);
     live++;
     return vals.back();
   }
   bool erase(const K& k) {
-    i64 r = find(k, fhash(k));
-    if (r < 0) return false;
-    dead[r] = 1;
-    live--;
-    return true;
+    uint64_t h = fhash(k);
+    uint64_t i = h & mask;
+    while (true) {
+      Slot sl = slots[i];
+      if (sl.e == -1) return false;
+      if (sl.e >= 0 && sl.h == (uint32_t)(h >> 32) && keys[sl.e] == k) {
+        dead[sl.e] = 1;
+        slots[i].e = -2;
+        live--;
+        return true;
+      }
+      i = (i + 1) & mask;
+    }
   }
 };
 
@@ -384,6 +431,7 @@ template <class... Ts> i64 len(const std::tuple<Ts...>&) { return sizeof...(Ts);
 
 inline bool truthy(bool x) { return x; }
 inline bool truthy(uint8_t x) { return x; }
+inline bool truthy(B8 x) { return x.x; }
 inline bool truthy(i64 x) { return x != 0; }
 inline bool truthy(double x) { return x != 0; }
 inline bool truthy(Str s) { return s.n > 0; }
@@ -705,11 +753,14 @@ inline List<Str> read_lines() { List<Str> r; while (has_line()) r.append(read_li
 
 // ---------- string methods
 
-inline bool isws(char c) { return c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == '\v' || c == '\f'; }
+struct WsTab { bool t[256]; constexpr WsTab() : t() { t[(int)' '] = t[(int)'\n'] = t[(int)'\t'] = t[(int)'\r'] = t[11] = t[12] = true; } };
+inline constexpr WsTab g_ws{};
+inline bool isws(char c) { return g_ws.t[(unsigned char)c]; }
 inline List<Str> s_split(Str s) {
   List<Str> r;
   const char* p = s.p;
   const char* e = s.p + s.n;
+  r.v->reserve(s.n < 4096 ? 8 : (size_t)(s.n / 8));
   while (true) {
     while (p < e && isws(*p)) p++;
     if (p >= e) break;
@@ -831,6 +882,14 @@ inline Str s_zfill(Str s, i64 w) {
   o.insert(at, (size_t)(w - s.n), '0');
   return mkstr(o);
 }
+inline i64 s_ord_at(Str s, i64 i) {
+  if (__builtin_expect((uint64_t)i >= (uint64_t)s.n, 0)) {
+    if (i < 0 && i + s.n >= 0) i += s.n;
+    else die("IndexError", "string index out of range");
+  }
+  return (unsigned char)s.p[i];
+}
+inline bool is_ch(Str s, char c) { return s.n == 1 && s.p[0] == c; }
 inline Str chr_(i64 c) { if (c < 0 || c > 255) die("ValueError", "chr() arg not in range(256) (Flint strings are bytes)"); return ch1((unsigned char)c); }
 inline i64 ord_(Str s) { if (s.n != 1) die("TypeError", "ord() expected a character"); return (unsigned char)s.p[0]; }
 inline List<Str> s_chars(Str s) { List<Str> r; r.v->reserve((size_t)s.n); for (i64 i = 0; i < s.n; i++) r.v->push_back(ch1((unsigned char)s.p[i])); return r; }
@@ -865,7 +924,28 @@ inline List<i64> l_bytes(Str s) { List<i64> r; for (i64 i = 0; i < s.n; i++) r.v
 
 // ---------- sorting, min, max, sum, heaps
 
+// LSD radix sort on 64-bit ints (sign bit flipped), 8 passes of 8 bits, skipping passes where every key shares the byte.
+inline void radix_i64(Vec<i64>& v) {
+  size_t n = v.size();
+  std::vector<uint64_t> a(n), b(n);
+  for (size_t i = 0; i < n; i++) a[i] = (uint64_t)v[i] ^ (1ULL << 63);
+  for (int shift = 0; shift < 64; shift += 8) {
+    size_t cnt[257] = {0};
+    for (size_t i = 0; i < n; i++) cnt[((a[i] >> shift) & 255) + 1]++;
+    if (cnt[((a[0] >> shift) & 255) + 1] == n) continue;
+    for (int k = 0; k < 256; k++) cnt[k + 1] += cnt[k];
+    for (size_t i = 0; i < n; i++) b[cnt[(a[i] >> shift) & 255]++] = a[i];
+    a.swap(b);
+  }
+  for (size_t i = 0; i < n; i++) v[i] = (i64)(a[i] ^ (1ULL << 63));
+}
+
 // Without a key, elements that compare equal are equal values, so an unstable sort gives Python's result.
+inline void l_sort(const List<i64>& l, bool rev) {
+  if (l.v->size() >= 4096) radix_i64(*l.v);
+  else std::sort(l.v->begin(), l.v->end());
+  if (rev) std::reverse(l.v->begin(), l.v->end());
+}
 template <class T> void l_sort(const List<T>& l, bool rev) {
   if (!rev) std::sort(l.v->begin(), l.v->end());
   else std::sort(l.v->begin(), l.v->end(), [](const auto& a, const auto& b) { return b < a; });

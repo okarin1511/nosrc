@@ -797,6 +797,8 @@ class Compiler:
         return fn.ret if fn.returns_value or kind(fn.ret) is not None else (mk("none") if self.final else fn.ret)
 
     def i_key(self, kw, el):
+        if "reverse" in kw:
+            self.ex(kw["reverse"])
         k = kw.get("key")
         if k is None:
             return
@@ -812,8 +814,6 @@ class Compiler:
             pass
         else:
             raise FlintError(k, "key= must be a lambda, a top-level def, or len/abs/str/int/float")
-        if "reverse" in kw:
-            self.ex(kw["reverse"])
 
     def i_builtin(self, n, c, args, kw):
         A = lambda i: self.ex(args[i])  # noqa: E731
@@ -1702,6 +1702,17 @@ class Compiler:
         if isinstance(op, (ast.Is, ast.IsNot)):
             raise FlintError(l, "is / is not are not in Flint v0", "compare with == or check a length")
         ops = {ast.Eq: "==", ast.NotEq: "!=", ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">="}
+        if isinstance(op, (ast.Eq, ast.NotEq)):
+            # Comparing one character of a string with a one-character literal is a byte compare.
+            for x, lit in ((l, r), (r, l)):
+                if isinstance(lit, ast.Constant) and isinstance(lit.value, str) and len(lit.value.encode()) == 1 \
+                        and kind(self.t(x)) == "str":
+                    ch = f"(char){lit.value.encode()[0]}"
+                    if isinstance(x, ast.Subscript) and not isinstance(x.slice, ast.Slice) and kind(self.t(x.value)) == "str":
+                        code = f"(s_ord_at({self.g(x.value)}, {self.g(x.slice)}) == (unsigned char){ch})"
+                    else:
+                        code = f"is_ch({self.g(x)}, {ch})"
+                    return code if isinstance(op, ast.Eq) else f"(!{code})"
         return f"({a} {ops[type(op)]} {b})"
 
     def g_fstring(self, values):
@@ -1912,6 +1923,9 @@ class Compiler:
         if c == "bool":
             return f"truthy({G(0)})" if args else "false"
         if c == "ord":
+            x = args[0]
+            if isinstance(x, ast.Subscript) and not isinstance(x.slice, ast.Slice) and kind(self.t(x.value)) == "str":
+                return f"s_ord_at({self.g(x.value)}, {self.g(x.slice)})"
             return f"ord_({G(0)})"
         if c == "chr":
             return f"chr_({G(0)})"
