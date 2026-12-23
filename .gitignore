@@ -8,3 +8,5 @@ experiments/langbench/out/
 experiments/langbench/results-[0-9]*.json
 .pyenv/
 flint/examples/web/dist/
+__pycache__/
+*.pyc
