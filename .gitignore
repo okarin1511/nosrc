@@ -1,0 +1,5 @@
+node_modules/
+.nosrc/build/
+.nosrc/shots/
+**/.nosrc/build/
+**/.nosrc/shots/

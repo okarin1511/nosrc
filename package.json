@@ -1,0 +1,15 @@
+{
+  "name": "nosrc",
+  "version": "0.0.1",
+  "description": "Your app is its spec. Code is a build artifact.",
+  "type": "module",
+  "bin": {
+    "nosrc": "bin/nosrc.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
