@@ -15,7 +15,8 @@ native code. Do not micro-optimise: no `bytearray` tricks, no slice-assignment s
 
 ## Available
 - Statements: `def`, `return`, `if/elif/else`, `for`/`while` (with `else`), `break`, `continue`,
-  assignment and unpacking (`a, b = b, a`), `+=` etc., `del d[k]`, `assert`, `global`.
+  assignment and unpacking (`a, b = b, a`), `+=` etc., `del d[k]`, `assert`, `global`,
+  `with open(path) as f:` (`read`, `readline`, `readlines`, `write`, iterate lines; modes `r`, `w`, `a`).
 - Types: `int`, `float`, `bool`, `str`, `list`, `dict`, `set`, `tuple`, `collections.deque`,
   `collections.defaultdict` (factory `int`/`float`/`str`/`list`/`set`), `collections.Counter`.
 - Expressions: arithmetic (`//` and `%` follow Python), comparisons (chained), `and/or/not`,
@@ -29,9 +30,13 @@ native code. Do not micro-optimise: no `bytearray` tricks, no slice-assignment s
   isalpha isdigit isalnum isspace islower isupper splitlines zfill`; dict `get(k, default) items keys
   values setdefault pop update most_common`; set `add discard remove update`; deque `append
   appendleft popleft pop`.
-- Modules: `sys` (`sys.stdin.read()`, `sys.stdin.readline()`, `for line in sys.stdin`,
+- Modules: `sys` (`sys.argv`, `sys.stdin.read()`, `sys.stdin.readline()`, `for line in sys.stdin`,
   `sys.stdout.write`, `sys.exit`), `math`, `heapq`, `bisect`, `collections`, `string`.
 
 ## Not available
-Classes, exceptions (`try`), `with`, generators (`yield`), `re`, nested functions, passing functions as
+Classes, exceptions (`try`), generators (`yield`), nested functions, passing functions as
 values, `*args`/`**kwargs`, `None` values (`return` with no value is fine), arbitrary-precision ints.
+
+## Python libraries
+Any other import (`numpy`, `pandas`, `re`, `json`, ...) runs through CPython. Its values are Python
+objects: call them normally, and convert results to Flint values with `int()`, `float()` or `str()`.

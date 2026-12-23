@@ -132,7 +132,7 @@ IMPORTABLE = {
     "heapq": {"heappush", "heappop", "heapify", "heappushpop"},
     "math": {"sqrt", "floor", "ceil", "log", "log2", "log10", "exp", "sin", "cos", "tan", "atan2", "hypot",
              "gcd", "isqrt", "inf", "pi", "e", "fabs", "pow", "lcm", "comb", "factorial", "atan", "asin", "acos"},
-    "sys": {"stdin", "stdout", "stderr", "exit", "setrecursionlimit", "maxsize"},
+    "sys": {"stdin", "stdout", "stderr", "exit", "setrecursionlimit", "maxsize", "argv"},
     "string": {"ascii_lowercase", "ascii_uppercase", "ascii_letters", "digits"},
     "bisect": {"bisect_left", "bisect_right", "insort"},
 }
@@ -141,7 +141,6 @@ MATH_FLOAT = {"sqrt", "log", "log2", "log10", "exp", "sin", "cos", "tan", "atan2
 UNSUPPORTED = {
     ast.ClassDef: ("classes are not in Flint v0", "use tuples, or parallel lists or dicts"),
     ast.Try: ("try/except is not in Flint v0", "check the condition before the operation"),
-    ast.With: ("with is not in Flint v0", "read input with sys.stdin.read() or input()"),
     ast.AsyncFunctionDef: ("async is not in Flint v0", None),
     ast.Yield: ("generators are not in Flint v0", "build and return a list"),
     ast.Starred: ("*args unpacking is not in Flint v0", "pass values one by one"),
@@ -186,6 +185,11 @@ def assigned_names(body):
             elif isinstance(s, (ast.While, ast.If)):
                 walk(s.body)
                 walk(s.orelse)
+            elif isinstance(s, ast.With):
+                for item in s.items:
+                    if item.optional_vars is not None:
+                        target(item.optional_vars)
+                walk(s.body)
             elif isinstance(s, ast.Global):
                 glob.update(s.names)
     walk(body)
@@ -293,12 +297,12 @@ class Compiler:
                     s.flint_alias = True
         self.main_body = [s for s in main_body if not getattr(s, "flint_alias", False)]
         gnames, _ = assigned_names(self.main_body)
-        self.globals = {n: (TV(), f"g_{n}") for n in sorted(gnames)}
+        self.globals = {n: (TV(), f"gv_{n}") for n in sorted(gnames)}
         for fn in self.fns.values():
             loc, glob = assigned_names(fn.node.body)
             fn.globals = glob
             for g in glob:
-                self.globals.setdefault(g, (TV(), f"g_{g}"))
+                self.globals.setdefault(g, (TV(), f"gv_{g}"))
             fn.locals = {p: (fn.ptv[p], f"v_{p}") for p in fn.params}
             for n in sorted(loc):
                 fn.locals.setdefault(n, (TV(), f"v_{n}"))
@@ -366,6 +370,15 @@ class Compiler:
                 raise FlintError(s, msg, fix)
         if isinstance(s, ast.Expr):
             self.ex(s.value)
+        elif isinstance(s, ast.With):
+            for item in s.items:
+                v = self.ex(item.context_expr)
+                if kind(v) not in ("file", "stdin", None):
+                    raise FlintError(s, "with only works with open(...) in Flint v0")
+                if item.optional_vars is not None:
+                    self.i_assign(item.optional_vars, v)
+            for b in s.body:
+                self.i_stmt(b)
         elif isinstance(s, ast.Assign):
             v = self.ex(s.value)
             for t in s.targets:
@@ -533,6 +546,8 @@ class Compiler:
                 return mk("float")
             if c == "sys.maxsize":
                 return mk("int")
+            if c == "sys.argv":
+                return mk("list", mk("str"))
             if c and c.startswith("string."):
                 return mk("str")
             if c is None and kind(self.ex(n.value)) == "py":
@@ -555,6 +570,8 @@ class Compiler:
                 return mk("bool")
             if any(kind(t) is None for t in ts):
                 return None
+            if len({kind(t) for t in ts} - {"bool"}) > 1 or "bool" in {kind(t) for t in ts}:
+                return mk("bool")  # mixed operands: only usable as a condition, like `if s and ok:`
             r = TV()
             for t, v in zip(ts, n.values):
                 unify(r, t, v)
@@ -782,7 +799,7 @@ class Compiler:
             return arg(t, 0)
         if k == "str":
             return mk("str")
-        if k == "stdin":
+        if k in ("stdin", "file"):
             return mk("str")
         if k == "py":
             return mk("py")
@@ -1018,9 +1035,17 @@ class Compiler:
         if c in ("sys.stdout.flush",):
             return mk("none")
         if c == "open":
-            if not (nargs >= 1 and isinstance(args[0], ast.Constant) and args[0].value == 0):
-                raise FlintError(n, "open() only supports open(0) (stdin) in Flint v0")
-            return mk("stdin")
+            if nargs >= 1 and isinstance(args[0], ast.Constant) and args[0].value == 0:
+                return mk("stdin")
+            unify(A(0), mk("str"), n)
+            if nargs > 1:
+                A(1)
+            if "mode" in kw:
+                self.ex(kw["mode"])
+            for k in ("encoding", "newline", "errors"):
+                if k in kw:
+                    self.ex(kw[k])
+            return mk("file")
         if c == "next":
             t = A(0)
             return None if kind(t) is None else arg(t, 0)
@@ -1178,6 +1203,15 @@ class Compiler:
                 return mk("none")
             if m in ("popleft", "pop"):
                 return el
+        if k == "file":
+            for i in range(len(args)):
+                A(i)
+            if m in ("read", "readline"):
+                return mk("str")
+            if m == "readlines":
+                return mk("list", mk("str"))
+            if m in ("write", "close", "flush"):
+                return mk("none")
         if k == "stdin":
             if m in ("read", "readline"):
                 return mk("str")
@@ -1218,6 +1252,8 @@ class Compiler:
             return f"Dict<{self.ct(t.a[0])}, {self.ct(t.a[1])}>"
         if k == "tuple":
             return "std::tuple<" + ", ".join(self.ct(x) for x in t.a) + ">"
+        if k == "file":
+            return "File"
         if k == "none":
             return "void"
         if k == "py":
@@ -1263,9 +1299,10 @@ class Compiler:
         out.append("}")
         out.append("")
         if self.pymods or self.pyfrom:
-            out.append('int main() { flint_main(); flush_out(); if (Py_IsInitialized()) PyRun_SimpleString("import sys; sys.stdout.flush()"); _exit(0); }')
+            out.append('int main(int argc, char** argv) { set_argv(argc, argv); flint_main(); flush_out(); '
+                       'if (Py_IsInitialized()) PyRun_SimpleString("import sys; sys.stdout.flush()"); _exit(0); }')
         else:
-            out.append("int main() { return flint_start(); }")
+            out.append("int main(int argc, char** argv) { set_argv(argc, argv); return flint_start(); }")
         return "\n".join(out) + "\n"
 
     def signature(self, fn):
@@ -1294,6 +1331,19 @@ class Compiler:
         elif isinstance(s, ast.AnnAssign):
             if s.value is not None:
                 self.g_assign(s.target, self.g(s.value), self.t(s.value), out, d)
+        elif isinstance(s, ast.With):
+            out.append(f"{ind}{{")
+            closers = []
+            for item in s.items:
+                code = self.g(item.context_expr)
+                if item.optional_vars is not None:
+                    self.g_assign(item.optional_vars, code, self.t(item.context_expr), out, d + 1)
+                    if kind(self.t(item.context_expr)) == "file":
+                        closers.append(self.g(item.optional_vars))
+            self.g_block(s.body, out, d + 1)
+            for c in closers:
+                out.append(f"{ind}  {c}.close();")
+            out.append(f"{ind}}}")
         elif isinstance(s, ast.AugAssign):
             self.g_augassign(s, out, d)
         elif isinstance(s, ast.If):
@@ -1520,6 +1570,13 @@ class Compiler:
             body(out, d + 1, el_v, mk("py"))
             out.append(f"{ind}}} }}")
             return
+        if k == "file":
+            fv = self.fresh("_f")
+            out.append(f"{ind}auto {fv} = {self.g(it)};")
+            out.append(f"{ind}while ({fv}.has_line()) {{")
+            body(out, d + 1, f"{fv}.readline()", mk("str"))
+            out.append(f"{ind}}}")
+            return
         if k == "stdin":
             out.append(f"{ind}while (has_line()) {{")
             body(out, d + 1, "read_line_nl()", mk("str"))
@@ -1721,7 +1778,7 @@ class Compiler:
 
     def g_const_name(self, c, n):
         consts = {"math.inf": "INFINITY", "math.pi": "M_PI", "math.e": "M_E", "math.tau": "(2 * M_PI)",
-                  "sys.maxsize": "INT64_MAX",
+                  "sys.maxsize": "INT64_MAX", "sys.argv": "g_argv",
                   "string.ascii_lowercase": cstr("abcdefghijklmnopqrstuvwxyz"),
                   "string.ascii_uppercase": cstr("ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
                   "string.ascii_letters": cstr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"),
@@ -2086,7 +2143,10 @@ class Compiler:
         if c == "sys.stdout.flush":
             return "flush_out()"
         if c == "open":
-            return "0"
+            if isinstance(args[0], ast.Constant) and args[0].value == 0:
+                return "0"
+            mode = self.g(args[1]) if len(args) > 1 else (self.g(kw["mode"]) if "mode" in kw else cstr("r"))
+            return f"f_open({G(0)}, {mode})"
         if c == "divmod":
             return f"std::tuple<i64, i64>(fdiv((i64){G(0)}, (i64){G(1)}), fmod_((i64){G(0)}, (i64){G(1)}))"
         if c == "pow":
@@ -2207,6 +2267,8 @@ class Compiler:
                 return f"{recv}.most_common({a})"
             return f"{recv}.{m}({a})"
         if k in ("set", "deque"):
+            return f"{recv}.{m}({a})"
+        if k == "file":
             return f"{recv}.{m}({a})"
         if k == "stdin":
             return {"read": "read_all()", "readline": "read_line_nl()", "readlines": "read_lines()"}[m]

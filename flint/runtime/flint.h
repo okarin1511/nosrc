@@ -751,6 +751,49 @@ inline Str read_line() {
 List<Str> s_splitlines(Str s);
 inline List<Str> read_lines() { List<Str> r; while (has_line()) r.append(read_line_nl()); return r; }
 
+// ---------- files: read mode loads the whole file; write mode buffers until close
+
+struct File {
+  struct Impl { Str data; i64 pos = 0; FILE* w = nullptr; std::string buf; };
+  Impl* f;
+  File() : f(make<Impl>()) {}
+  Str read() const { Str r(f->data.p + f->pos, f->data.n - f->pos); f->pos = f->data.n; return r; }
+  bool has_line() const { return f->pos < f->data.n; }
+  Str readline() const {
+    i64 s = f->pos;
+    const char* nl = (const char*)memchr(f->data.p + s, '\n', (size_t)(f->data.n - s));
+    i64 e = nl ? nl - f->data.p + 1 : f->data.n;
+    f->pos = e;
+    return Str(f->data.p + s, e - s);
+  }
+  List<Str> readlines() const { List<Str> r; while (has_line()) r.append(readline()); return r; }
+  void write(Str s) const {
+    if (!f->w) die("io.UnsupportedOperation", "file not open for writing");
+    f->buf.append(s.p, (size_t)s.n);
+    if (f->buf.size() > (1 << 16)) { fwrite(f->buf.data(), 1, f->buf.size(), f->w); f->buf.clear(); }
+  }
+  void flush() const { if (f->w) { fwrite(f->buf.data(), 1, f->buf.size(), f->w); f->buf.clear(); fflush(f->w); } }
+  void close() const { if (f->w) { flush(); fclose(f->w); f->w = nullptr; } }
+};
+inline File f_open(Str path, Str mode) {
+  std::string p(path.p, (size_t)path.n), m(mode.p, (size_t)mode.n);
+  File r;
+  if (m.find('w') != std::string::npos || m.find('a') != std::string::npos) {
+    r.f->w = fopen(p.c_str(), m.find('a') != std::string::npos ? "ab" : "wb");
+    if (!r.f->w) die("FileNotFoundError", p.c_str());
+    return r;
+  }
+  FILE* fp = fopen(p.c_str(), "rb");
+  if (!fp) die("FileNotFoundError", p.c_str());
+  std::string data;
+  char buf[1 << 16];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, fp)) > 0) data.append(buf, n);
+  fclose(fp);
+  r.f->data = mkstr(data);
+  return r;
+}
+
 // ---------- string methods
 
 struct WsTab { bool t[256]; constexpr WsTab() : t() { t[(int)' '] = t[(int)'\n'] = t[(int)'\t'] = t[(int)'\r'] = t[11] = t[12] = true; } };
@@ -1016,6 +1059,9 @@ template <class T> Dict<T, i64> counter_from(const List<T>& l) { Dict<T, i64> d;
 inline Dict<Str, i64> counter_from(Str s) { Dict<Str, i64> d; for (i64 i = 0; i < s.n; i++) d[ch1((unsigned char)s.p[i])] += 1; return d; }
 template <class T> Set<T> set_from(const List<T>& l) { Set<T> s; for (auto& x : *l.v) s.add(x); return s; }
 inline Set<Str> set_from(Str s) { Set<Str> r; for (i64 i = 0; i < s.n; i++) r.add(ch1((unsigned char)s.p[i])); return r; }
+
+inline List<Str> g_argv;
+inline void set_argv(int argc, char** argv) { for (int i = 0; i < argc; i++) g_argv.append(Str(argv[i], (i64)strlen(argv[i]))); }
 
 // ---------- entry point: run on a 1 GB stack so deep recursion works
 
