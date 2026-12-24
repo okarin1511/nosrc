@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { claude } from '../../lib/claude.mjs'
+import { claude } from '../../packages/nosrc/lib/claude.mjs'
 import { TASKS, LANGS } from './tasks.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
