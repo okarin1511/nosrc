@@ -7,11 +7,11 @@ static type inferred from use. The program is parsed with Python's own parser,
 typed by unification, emitted as C++ against runtime/flint.h, and built with
 clang at -O2 using a cached precompiled header.
 
-  flintc build main.py -o prog     compile
-  flintc run main.py [args]        compile (cached) and run
-  flintc emit main.py              print the generated C++
-  flintc build main.py --web -o app.js   WebAssembly for the browser (@export functions)
-  flintc init [dir]                make Claude Code write Flint in that project
+  flint build main.py -o prog     compile
+  flint run main.py [args]        compile (cached) and run
+  flint emit main.py              print the generated C++
+  flint build main.py --web -o app.js   WebAssembly for the browser (@export functions)
+  flint init [dir]                make Claude Code write Flint in that project
 """
 import ast
 import hashlib
@@ -21,10 +21,11 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.dirname(HERE)  # the directory holding the flintlang package
 RUNTIME = os.path.join(HERE, "runtime", "flint.h")
 CACHE = os.environ.get("FLINT_CACHE", os.path.join(os.path.expanduser("~"), ".cache", "flint"))
 CXX = os.environ.get("FLINT_CXX", "clang++")
-CXXFLAGS = ["-std=c++20", "-O2", "-w"]
+CXXFLAGS = ["-std=c++20", "-O2", "-w", "-ffp-contract=off"]  # no fused multiply-add: same rounding as Python
 
 
 class FlintError(Exception):
@@ -2469,7 +2470,7 @@ def build_ext(cpp, modname):
 
 def pch():
     with open(RUNTIME, "rb") as f:
-        h = hashlib.sha1(f.read() + " ".join([CXX] + CXXFLAGS).encode()).hexdigest()[:12]
+        h = hashlib.sha1(f.read() + " ".join([CXX, RUNTIME] + CXXFLAGS).encode()).hexdigest()[:12]  # clang pins the header path
     os.makedirs(CACHE, exist_ok=True)
     p = os.path.join(CACHE, f"flint-{h}.pch")
     if not os.path.exists(p):
@@ -2539,8 +2540,7 @@ def init(target):
     if CLAUDE_LINE not in existing:
         with open(md, "a") as f:
             f.write(("\n" if existing and not existing.endswith("\n") else "") + CLAUDE_LINE + "\n")
-    sys.stdout.write(f"flint: installed the skill in {skill_dir} and the default in {md}\n"
-                     f"flint: put {os.path.join(HERE, 'bin')} on PATH so `flint` resolves\n")
+    sys.stdout.write(f"flint: installed the skill in {skill_dir} and the default in {md}\n")
     return 0
 
 
@@ -2596,7 +2596,8 @@ def main(argv):
                 if os.environ.get("FLINT_REPORT") == "1":
                     sys.stderr.write(f"flint: whole program stays hybrid ({path}:{e.line}: {e.msg})\n")
                 py = os.environ.get("FLINT_PYTHON", sys.executable)
-                os.execv(py, [py, os.path.join(HERE, "flint_hybrid.py"), path] + argv[2:])
+                os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [SRC, os.environ.get("PYTHONPATH")]))
+                os.execv(py, [py, "-c", "import sys; from flintlang.hybrid import main; main(sys.argv[1:])", path] + argv[2:])
             os.execv(exe, [exe] + argv[2:])
         exe = build(path, out)
         if os.environ.get("FLINT_TIME"):
@@ -2611,5 +2612,9 @@ def main(argv):
         return 1
 
 
-if __name__ == "__main__":
+def cli():
     sys.exit(main(sys.argv[1:]))
+
+
+if __name__ == "__main__":
+    cli()

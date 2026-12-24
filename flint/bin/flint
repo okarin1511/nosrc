@@ -1,4 +1,0 @@
-#!/bin/sh
-# flint: build, run or set up Flint programs. See flint/flintc.py.
-here="$(cd "$(dirname "$0")/.." && pwd)"
-exec python3 "$here/flintc.py" "$@"

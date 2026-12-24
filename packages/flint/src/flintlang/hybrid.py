@@ -7,26 +7,29 @@ calls) is compiled into a CPython extension for that signature. Anything that do
 CPython: a function that mutates its arguments or shares mutable globals, non-ASCII strings, ints
 beyond 64 bits (checked on every operation), or any construct Flint cannot compile.
 
-  python3 flint_hybrid.py app.py [args]      FLINT_REPORT=1 prints what ran natively, and why not
+  flint run app.py [args]      FLINT_REPORT=1 prints what ran natively, and why not
+
+Library code uses the same machinery through `@flintlang.jit`.
 """
 import ast
 import builtins
 import hashlib
 import importlib.util
+import inspect
 import io
 import os
 import sys
 
+from flintlang import compiler as flintc
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import flintc  # noqa: E402
 
 MUTATORS = {"append", "extend", "insert", "pop", "remove", "sort", "reverse", "clear", "add", "discard",
             "update", "setdefault", "popleft", "appendleft", "__setitem__"}
 REPORT = os.environ.get("FLINT_REPORT") == "1"
 _RUNTIME_HASH = hashlib.sha1(open(flintc.RUNTIME, "rb").read() +
                              open(os.path.join(HERE, "runtime", "flint_py.h"), "rb").read() +
-                             open(os.path.join(HERE, "flintc.py"), "rb").read()).hexdigest()[:8]
+                             open(flintc.__file__, "rb").read()).hexdigest()[:8]
 
 
 def type_sig(v):
@@ -114,12 +117,19 @@ def mutates_params(fn, tainted=None, fns=None, seen=None):
     return False
 
 
+def is_jit(d):
+    return (isinstance(d, ast.Name) and d.id == "jit") or (isinstance(d, ast.Attribute) and d.attr == "jit")
+
+
 class Hybrid:
     def __init__(self, path, tree):
         self.path = path
         self.tree = tree
         self.defs = {s.name: s for s in tree.body if isinstance(s, ast.FunctionDef)}
-        self.imports = [s for s in tree.body if isinstance(s, (ast.Import, ast.ImportFrom))]
+        for f in self.defs.values():
+            f.decorator_list = [d for d in f.decorator_list if not is_jit(d)]
+        self.imports = [s for s in tree.body if isinstance(s, (ast.Import, ast.ImportFrom))
+                        and not (getattr(s, "module", None) or s.names[0].name).startswith("flintlang")]
         self.globals = None
         self.stdin_data = None
         self.report = {}
@@ -216,6 +226,27 @@ class Hybrid:
         call.__name__ = name
         call.__wrapped__ = fn
         return call
+
+
+_modules = {}
+
+
+def jit(fn):
+    """Decorator for library code: fn compiles natively on its first call for each argument
+    signature, and runs as plain Python whenever it cannot (same rules as `flint run`)."""
+    mod = sys.modules[fn.__module__]
+    h = _modules.get(mod.__name__)
+    if h is None:
+        path = inspect.getsourcefile(fn)
+        with open(path) as f:
+            h = _modules[mod.__name__] = Hybrid(path, ast.parse(f.read(), filename=path))
+        h.globals = mod.__dict__
+    return h.wrap(fn, fn.__name__)
+
+
+def jit_report():
+    """{(module, function, signature): 'native' or 'python: <why>'} for every jit call so far."""
+    return {(m, name, sig): how for m, h in _modules.items() for (name, sig), how in h.report.items()}
 
 
 def main(argv):

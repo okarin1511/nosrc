@@ -1,6 +1,8 @@
 """Compiles every Python/Codon program the benchmark produced with flintc and checks its output.
 
-Usage: python3 flint/tests/corpus.py [substring-filter]
+Needs the programs from a langbench run (experiments/langbench/out/, not committed).
+
+Usage: python3 packages/flint/tests/corpus.py [substring-filter]
 """
 import glob
 import os
@@ -8,9 +10,9 @@ import subprocess
 import sys
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 BENCH = os.path.join(ROOT, "experiments", "langbench")
-FLINTC = os.path.join(ROOT, "flint", "flintc.py")
+FLINT = os.path.join(ROOT, "packages", "flint", "bin", "flint")
 only = sys.argv[1] if len(sys.argv) > 1 else ""
 
 passed = 0
@@ -22,7 +24,7 @@ for d in dirs:
     exe = os.path.join(d, "flint_prog")
     t0 = time.time()
     try:
-        r = subprocess.run([sys.executable, FLINTC, "build", os.path.join(d, "main.py"), "-o", exe],
+        r = subprocess.run([FLINT, "build", os.path.join(d, "main.py"), "-o", exe],
                            capture_output=True, text=True, timeout=60)
     except subprocess.TimeoutExpired:
         sys.stdout.write(f"HANG    {name}: compile took over 60s\n")
@@ -32,8 +34,7 @@ for d in dirs:
     cmd = [exe]
     if r.returncode != 0:
         mode = "hybrid"  # what `flint run` does when the whole program does not compile
-        cmd = [os.environ.get("FLINT_PYTHON", sys.executable), os.path.join(ROOT, "flint", "flint_hybrid.py"),
-               os.path.join(d, "main.py")]
+        cmd = [FLINT, "run", os.path.join(d, "main.py")]
     with open(os.path.join(BENCH, "inputs", task + ".in")) as f:
         t1 = time.time()
         try:

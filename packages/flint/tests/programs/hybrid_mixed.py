@@ -1,3 +1,4 @@
+# args: 300000
 import sys
 from dataclasses import dataclass
 
