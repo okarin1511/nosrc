@@ -10,6 +10,8 @@ import { serve } from '../lib/serve.mjs'
 import { expandIdea } from '../lib/new.mjs'
 import { hiddenNames, withNames } from '../lib/names.mjs'
 import { reviewChecks } from '../lib/review.mjs'
+import { approveServer, pendingChecks } from '../lib/approve.mjs'
+import { spawn } from 'node:child_process'
 
 const FIX_ROUNDS = Number(process.env.NOSRC_FIX_ROUNDS ?? 3)
 const say = s => process.stdout.write(`${s}\n`)
@@ -18,9 +20,11 @@ const hash = s => createHash('sha1').update(s).digest('hex').slice(0, 8)
 const USAGE = `nosrc — your app is its spec; code is a build artifact.
 
   nosrc new "<idea>" <dir>   write dir/app.md from a one-line idea: pages, data, staged behaviours
-  nosrc build [dir]          build stage by stage until every behaviour passes; earlier stages' checks keep running
+  nosrc build [dir] [--auto] build stage by stage until every behaviour passes; earlier stages' checks keep running.
+                             New checks wait for \`nosrc approve\` unless --auto
   nosrc rebuild [dir]        delete the generated code, then build it again from app.md alone
   nosrc names [dir] [--write]  list names the frozen checks use that app.md never states; --write adds them to app.md
+  nosrc approve [dir]        open a local page to approve or reject checks waiting to be frozen
   nosrc review [dir]         re-read every frozen check against its sentence, without the app, and flag wrong ones
   nosrc check [dir] [--app <dir>]   run the frozen checks against the build (or against another app's index.html)`
 
@@ -70,7 +74,20 @@ async function review(dir) {
   say(`${flagged} of ${spec.behaviors.length} checks flagged · $${cost.toFixed(2)}`)
 }
 
+async function approve(dir) {
+  const root = resolve(dir)
+  const paths = { checks: join(root, '.nosrc', 'checks'), pending: join(root, '.nosrc', 'pending') }
+  const waiting = await pendingChecks(paths)
+  if (!waiting.length) return say('no checks are waiting for approval')
+  const server = await approveServer(paths)
+  say(`${waiting.length} check${waiting.length > 1 ? 's' : ''} to approve at ${server.url}\nverdicts go to ${join(paths.checks, 'approvals.json')}; press Ctrl-C when done, then run nosrc build again`)
+  if (process.platform === 'darwin' && !process.env.NOSRC_NO_OPEN) spawn('open', [server.url], { stdio: 'ignore', detached: true }).unref()
+  await new Promise(r => process.on('SIGINT', r))
+  server.close()
+}
+
 async function main([cmd, dir = '.', ...rest]) {
+  if (cmd === 'approve') return approve(dir)
   if (cmd === 'review') return review(dir)
   if (cmd === 'new') return newApp(dir === '.' ? undefined : dir, rest[0])
   if (cmd === 'names') return names(dir.startsWith('--') ? '.' : dir, [dir, ...rest].includes('--write'))
@@ -84,6 +101,7 @@ async function main([cmd, dir = '.', ...rest]) {
     checks: join(root, '.nosrc', 'checks'),
     shots: join(root, '.nosrc', 'shots'),
     work: join(root, '.nosrc', 'work'),
+    pending: join(root, '.nosrc', 'pending'),
     state: join(root, '.nosrc', 'state.json'),
     report: join(root, '.nosrc', 'report.json'),
   }
@@ -95,6 +113,7 @@ async function main([cmd, dir = '.', ...rest]) {
   await mkdir(join(root, '.nosrc'), { recursive: true })
   const state = cmd !== 'rebuild' && existsSync(paths.state) ? JSON.parse(await readFile(paths.state, 'utf8')) : {}
   state.stages ??= {}
+  const auto = rest.includes('--auto') || process.env.NOSRC_AUTO === '1'
   const started = Date.now()
   const spent = { tokens: 0, cost: 0 }
   const add = r => { spent.tokens += r.tokens; spent.cost += r.cost; return r }
@@ -130,7 +149,7 @@ async function main([cmd, dir = '.', ...rest]) {
 
       const frozen = async () => readChecks(upto.filter(b => existsSync(join(paths.checks, `${b.id}.mjs`))), paths.checks)
       const context = { dir: paths.build, stage, probe, checksDir: paths.checks, shots: paths.shots }
-      if (!(built && known?.key === key && known.passed)) {
+      if (!(built && known?.key === key && (known.passed || known.awaiting))) {
         say(built ? 'extending the app…' : 'generating the app…')
         add(await generate(spec, { ...context, fresh: !built, checks: await frozen() }))
         row.generated = true
@@ -139,8 +158,8 @@ async function main([cmd, dir = '.', ...rest]) {
           await (await import(resolve(process.env.NOSRC_AFTER_GENERATE))).default({ dir: paths.build, stage: stage.n })
         }
       }
-      const c = add(await compileChecks(spec, stage.behaviors, paths, server.url))
-      if (c.compiled) say(`froze ${c.compiled} new check${c.compiled > 1 ? 's' : ''} ($${c.cost.toFixed(2)})`)
+      const c = add(await compileChecks(spec, stage.behaviors, paths, server.url, { auto }))
+      if (c.compiled) say(`${auto ? 'froze' : 'compiled'} ${c.compiled} new check${c.compiled > 1 ? 's' : ''} ($${c.cost.toFixed(2)})`)
       for (const r of c.rejected) say(`  ! no check for "${r.text}": ${r.why}`)
       // Names the new checks took from this build go into app.md, so a rebuild (or any other
       // builder) from app.md alone can meet them.
@@ -149,6 +168,14 @@ async function main([cmd, dir = '.', ...rest]) {
         spec.text = withNames(spec.text, hidden)
         await writeFile(paths.spec, spec.text)
         say(`app.md now states ${hidden.length} name${hidden.length > 1 ? 's' : ''} the checks rely on`)
+      }
+      // Without --auto, new checks are frozen only once a person approves them.
+      if (c.pending) {
+        state.stages[stage.n] = { key, passed: false, awaiting: true }
+        await writeFile(paths.state, JSON.stringify(state, null, 2))
+        say(`\n${c.pending} new check${c.pending > 1 ? 's' : ''} for "${stage.name}" wait for approval: run \`nosrc approve ${dir}\`, then build again (or build with --auto to freeze checks unreviewed).`)
+        process.exitCode = 2
+        return
       }
       row.checksCompiled = c.compiled
       row.checksRejected = c.rejected.length

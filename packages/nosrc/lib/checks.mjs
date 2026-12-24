@@ -1,6 +1,7 @@
 import { readFile, writeFile, readdir, rm, mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { createHash } from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium, expect } from '@playwright/test'
 import { claude } from './claude.mjs'
@@ -74,15 +75,22 @@ FAIL, and for FAIL why the app is wrong.`
 // app shows, never from its source: the compiler can only run probe.mjs, which
 // drives the app in a browser. Once written they are frozen: the code is
 // rebuilt to satisfy them, not the other way round.
-export async function compileChecks(spec, behaviors, paths, url) {
+//
+// Unless `auto`, a compiled check is not frozen yet: it waits in .nosrc/pending/
+// with a screenshot until a person approves it (`nosrc approve`). Verdicts live in
+// .nosrc/checks/approvals.json, keyed by check id and the hash of its source.
+export async function compileChecks(spec, behaviors, paths, url, { auto = true } = {}) {
   await mkdir(paths.checks, { recursive: true })
+  const humanRejected = await applyApprovals(paths)
   const live = new Set(spec.behaviors.map(b => `${b.id}.mjs`))
   const stale = (await readdir(paths.checks)).filter(f => f.endsWith('.mjs') && !live.has(f))
   await Promise.all(stale.map(f => rm(join(paths.checks, f))))
 
-  const missing = behaviors.filter(b => !existsSync(join(paths.checks, `${b.id}.mjs`)))
-  const out = { compiled: 0, rejected: [], tokens: 0, cost: 0 }
-  if (!missing.length) return out
+  const has = b => existsSync(join(paths.checks, `${b.id}.mjs`)) || existsSync(join(paths.pending, `${b.id}.mjs`))
+  const missing = behaviors.filter(b => !has(b))
+  const out = { compiled: 0, pending: 0, rejected: [], tokens: 0, cost: 0 }
+  const waiting = () => behaviors.filter(b => existsSync(join(paths.pending, `${b.id}.mjs`))).length
+  if (!missing.length) { out.pending = waiting(); return out }
 
   const work = join(paths.work, 'checks')
   await rm(paths.work, { recursive: true, force: true })
@@ -95,7 +103,7 @@ export async function compileChecks(spec, behaviors, paths, url) {
     `App spec (app.md):\n${spec.text}`,
     earlier.length ? `Some checks already frozen for this app, for consistent naming:\n${earlier.map(c => c.source).join('\n')}` : '',
     `Write one check per behaviour below, each to the file named before it:\n${
-      missing.map(b => `checks/${b.id}.mjs: ${b.text}`).join('\n')}`,
+      missing.map(b => `checks/${b.id}.mjs: ${b.text}${humanRejected.has(b.id) ? `\n  (a person rejected the previous check for this: ${humanRejected.get(b.id)})` : ''}`).join('\n')}`,
   ].filter(Boolean).join('\n\n')
   const session = async text => {
     const r = await claude(text, {
@@ -121,7 +129,9 @@ export async function compileChecks(spec, behaviors, paths, url) {
     const flagged = new Map(review.flagged.map(f => [f.id, f.why]))
     for (const d of drafts) {
       if (flagged.has(d.id)) { rejected.push({ ...d, why: `review: ${flagged.get(d.id)}` }); continue }
-      await writeFile(join(paths.checks, `${d.id}.mjs`), `// ${d.text}\n${d.source.trim()}\n`)
+      const body = `// ${d.text}\n${d.source.trim()}\n`
+      if (auto) await writeFile(join(paths.checks, `${d.id}.mjs`), body)
+      else await stagePending(paths, d, body, url)
       out.compiled++
     }
     return rejected
@@ -135,7 +145,52 @@ export async function compileChecks(spec, behaviors, paths, url) {
     rejected = await freeze(rejected)
   }
   out.rejected = rejected
+  out.pending = waiting()
   return out
+}
+
+const sourceHash = s => createHash('sha1').update(s).digest('hex').slice(0, 8)
+
+// A pending check is run once against the current build, so the person
+// approving it sees what it did: PASS or the failure, and the page at the end.
+async function stagePending(paths, b, body, url) {
+  await mkdir(paths.pending, { recursive: true })
+  const file = join(paths.pending, `${b.id}.mjs`)
+  await writeFile(file, body)
+  const browser = await chromium.launch()
+  try {
+    const r = await runCheck(browser, file, url, join(paths.pending, `${b.id}.png`))
+    await r.context.close()
+    await writeFile(join(paths.pending, `${b.id}.json`), JSON.stringify({
+      id: b.id, stage: b.stage, text: b.text, hash: sourceHash(body), pass: r.pass, error: r.error ?? null,
+    }, null, 2))
+  } finally {
+    await browser.close()
+  }
+}
+
+export async function readApprovals(paths) {
+  const file = join(paths.checks, 'approvals.json')
+  return existsSync(file) ? JSON.parse(await readFile(file, 'utf8')) : {}
+}
+
+// Approved pending checks are frozen; rejected ones are dropped and their note
+// goes to the compiler with the next attempt. A verdict only counts for the exact
+// source it was given on.
+async function applyApprovals(paths) {
+  const rejected = new Map()
+  if (!existsSync(paths.pending)) return rejected
+  const verdicts = await readApprovals(paths)
+  for (const f of (await readdir(paths.pending)).filter(f => f.endsWith('.mjs'))) {
+    const id = f.slice(0, -4)
+    const body = await readFile(join(paths.pending, f), 'utf8')
+    const v = verdicts[id]
+    if (!v || v.hash !== sourceHash(body)) continue
+    if (v.verdict === 'approve') await writeFile(join(paths.checks, f), body)
+    else rejected.set(id, v.note || 'no reason given')
+    for (const ext of ['.mjs', '.png', '.json']) await rm(join(paths.pending, `${id}${ext}`), { force: true })
+  }
+  return rejected
 }
 
 // `node probe.mjs` in dir runs lib/probe.mjs against the app at url.
