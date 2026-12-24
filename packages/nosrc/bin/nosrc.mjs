@@ -134,6 +134,10 @@ async function main([cmd, dir = '.', ...rest]) {
         say(built ? 'extending the app…' : 'generating the app…')
         add(await generate(spec, { ...context, fresh: !built, checks: await frozen() }))
         row.generated = true
+        // Bench hook: a module that edits the fresh build (bench/regress.mjs seeds a regression with it).
+        if (process.env.NOSRC_AFTER_GENERATE) {
+          await (await import(resolve(process.env.NOSRC_AFTER_GENERATE))).default({ dir: paths.build, stage: stage.n })
+        }
       }
       const c = add(await compileChecks(spec, stage.behaviors, paths, server.url))
       if (c.compiled) say(`froze ${c.compiled} new check${c.compiled > 1 ? 's' : ''} ($${c.cost.toFixed(2)})`)
