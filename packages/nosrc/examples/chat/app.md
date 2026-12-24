@@ -78,3 +78,12 @@ Huddle is a team chat app for a small team, in the spirit of Slack. It runs enti
 - Clicking "Members" in "general" shows "Alice", "Bob" and "Carol" in the members panel on a fresh visit.
 - After "Alice" clicks "Leave" in the members panel of "general", the "Join" button is shown for "Alice" and "Alice" is no longer in the members list.
 - After "Alice" leaves "general", the "Message" field is replaced by the text "Join this channel to post".
+
+## Names the checks rely on
+
+Accessible names the frozen checks use that the text above does not state. Kept by `nosrc names --write`.
+
+- a list named "Messages"
+- a list named "People"
+- a region named "Members panel"
+- a list named "Channel members"

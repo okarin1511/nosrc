@@ -1,0 +1,46 @@
+{
+  "idea": "build an open-source team chat app like Slack",
+  "secs": 53,
+  "cost": 0.2025,
+  "tokens": 8305,
+  "passed": 44,
+  "total": 45,
+  "stages": [
+    {
+      "stage": 1,
+      "name": "Stage 1: Core messaging",
+      "passed": 8,
+      "behaviours": 8
+    },
+    {
+      "stage": 2,
+      "name": "Stage 2: Channels and people",
+      "passed": 8,
+      "behaviours": 8
+    },
+    {
+      "stage": 3,
+      "name": "Stage 3: Direct messages",
+      "passed": 4,
+      "behaviours": 4
+    },
+    {
+      "stage": 4,
+      "name": "Stage 4: Editing, deleting and reactions",
+      "passed": 9,
+      "behaviours": 9
+    },
+    {
+      "stage": 5,
+      "name": "Stage 5: Threads",
+      "passed": 7,
+      "behaviours": 7
+    },
+    {
+      "stage": 6,
+      "name": "Stage 6: Unread, search and membership",
+      "passed": 8,
+      "behaviours": 9
+    }
+  ]
+}
