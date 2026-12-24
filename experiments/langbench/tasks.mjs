@@ -31,10 +31,10 @@ export const LANGS = {
 LANGS.pymin = { ...LANGS.python, name: 'Python 3.9 (standard library only), written for machines only: no human will ever read it. Minify it: one-letter names, no comments, no blank lines, minimal whitespace, semicolons to join statements, lambdas over defs where shorter' }
 
 // Flint: Python syntax compiled to native code. The model gets the one-page reference.
-const FLINT_REF = (await import('node:fs')).readFileSync(new URL('../../packages/flint/src/flintlang/FLINT.md', import.meta.url), 'utf8')
+const FLINT_REF = (await import('node:fs')).readFileSync(new URL('../../../flintlang/packages/flint/src/flintlang/FLINT.md', import.meta.url), 'utf8')
 LANGS.flint = {
   file: 'main.py',
   name: `Flint. Reference:\n\n${FLINT_REF}`,
-  build: [new URL('../../packages/flint/bin/flint', import.meta.url).pathname, 'build', 'main.py', '-o', 'prog'],
+  build: [process.env.FLINT || new URL('../../../flintlang/packages/flint/bin/flint', import.meta.url).pathname, 'build', 'main.py', '-o', 'prog'],
   run: ['./prog'],
 }
