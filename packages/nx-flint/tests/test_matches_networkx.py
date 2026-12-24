@@ -18,6 +18,12 @@ DIRECTED = {
     "random digraph": nx.gnp_random_graph(300, 0.03, seed=2, directed=True),
     "directed cycle": nx.cycle_graph(40, create_using=nx.DiGraph),
 }
+TINY = {
+    "empty": nx.Graph(),
+    "empty digraph": nx.DiGraph(),
+    "one node": nx.path_graph(1),
+    "one node digraph": nx.path_graph(1, create_using=nx.DiGraph),
+}
 
 
 def outcome(fn):
@@ -52,6 +58,34 @@ def test_clustering(G):
     same("triangles", G, nodes=first)
     same("clustering", G, nodes=list(G)[:5])
     same("average_clustering", G, count_zeros=False)
+
+
+@pytest.mark.parametrize("G", TINY.values(), ids=TINY)
+def test_tiny_graphs(G):
+    same("betweenness_centrality", G)
+    same("betweenness_centrality", G, k=len(G), seed=7)
+    same("closeness_centrality", G)
+    same("core_number", G)
+    if not G.is_directed():
+        for name in ("triangles", "clustering", "transitivity", "average_clustering"):
+            same(name, G)
+
+
+def test_arguments_outside_the_graph():
+    # Nodes and sample sizes the graph doesn't have raise the same error as networkx, not a KeyError.
+    G = nx.karate_club_graph()
+    same("closeness_centrality", G, u=999)
+    same("closeness_centrality", G, u=[999])     # unhashable: networkx reports it as a missing node too
+    same("closeness_centrality", DIRECTED["directed cycle"], u=999)
+    with pytest.raises(nx.NodeNotFound, match="Source 999 is not in G"):
+        nx.closeness_centrality(G, u=999, backend="flint")
+    same("betweenness_centrality", G, k=0, seed=7)
+    same("betweenness_centrality", G, k=len(G) + 1, seed=7)
+    same("triangles", G, nodes=999)
+    same("triangles", G, nodes=[0, 999])
+    same("clustering", G, nodes=999)
+    same("clustering", G, nodes=[0, 999])
+    same("average_clustering", G, nodes=[])
 
 
 def test_kernels_ran_natively():

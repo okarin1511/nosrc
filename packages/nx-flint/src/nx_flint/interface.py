@@ -61,6 +61,8 @@ class BackendInterface:
 
     @staticmethod
     def closeness_centrality(G, u=None, distance=None, wf_improved=True, *, sp=None):
+        if u is not None and u not in G:
+            raise nx.NodeNotFound(f"Source {u} is not in G")
         # networkx measures distance *to* each node: on a directed graph, BFS runs on the reverse.
         sources = list(range(len(G))) if u is None else [G.index[u]]
         out = kernels.closeness(G.roffs, G.rtgts, sources, wf_improved)
