@@ -19,3 +19,4 @@ packages/nx-flint/bench/data/
 **/.nosrc/work/
 **/.nosrc/probe/
 **/.nosrc/report.json
+packages/nosrc/bench/out/
