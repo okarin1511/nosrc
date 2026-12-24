@@ -3,43 +3,43 @@
   "secs": 41,
   "cost": 0.1882,
   "tokens": 7254,
-  "passed": 16,
+  "passed": 30,
   "total": 43,
   "stages": [
     {
       "stage": 1,
       "name": "Stage 1: Core tracking",
-      "passed": 3,
+      "passed": 5,
       "behaviours": 8
     },
     {
       "stage": 2,
       "name": "Stage 2: Editing and removing",
-      "passed": 2,
+      "passed": 4,
       "behaviours": 6
     },
     {
       "stage": 3,
       "name": "Stage 3: Categories",
-      "passed": 3,
+      "passed": 4,
       "behaviours": 7
     },
     {
       "stage": 4,
       "name": "Stage 4: Filtering and search",
-      "passed": 0,
+      "passed": 4,
       "behaviours": 7
     },
     {
       "stage": 5,
       "name": "Stage 5: Budgets",
-      "passed": 6,
+      "passed": 7,
       "behaviours": 8
     },
     {
       "stage": 6,
       "name": "Stage 6: Monthly summary and persistence",
-      "passed": 2,
+      "passed": 6,
       "behaviours": 7
     }
   ]
