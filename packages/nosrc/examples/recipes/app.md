@@ -69,3 +69,14 @@ A simple recipe manager for home cooks who want to keep their favourite recipes 
 - Ticking the checkbox next to "Bread" in the "Shopping List" shows it as crossed out, and unticking it removes the crossing out.
 - After ticking "Bread" in the "Shopping List" and reloading the page, "Bread" is still ticked.
 - After removing the only planned meal containing "Butter", "Butter" no longer appears in the "Shopping List".
+
+## Names the checks rely on
+
+Accessible names the frozen checks use that the text above does not state. Kept by `nosrc names --write`.
+
+- a list named "Recipe list"
+- a region named "Monday"
+- a group named "Dinner"
+- a group named "Breakfast"
+- a group named "Lunch"
+- a region named "Wednesday"

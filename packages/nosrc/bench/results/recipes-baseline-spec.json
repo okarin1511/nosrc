@@ -3,7 +3,7 @@
   "secs": 41,
   "cost": 0.1836,
   "tokens": 6967,
-  "passed": 9,
+  "passed": 8,
   "total": 42,
   "stages": [
     {
@@ -33,7 +33,7 @@
     {
       "stage": 5,
       "name": "Stage 5: Servings and shopping list",
-      "passed": 3,
+      "passed": 2,
       "behaviours": 9
     }
   ]
