@@ -71,3 +71,10 @@ Pocket Ledger is a simple personal finance tracker for one person who wants to l
 - Expenses dated in a different month are not counted in the summary for the chosen month.
 - After reloading the page, added transactions, the totals, and any added categories are still shown.
 - After deleting a transaction and reloading the page, the transaction is still gone.
+
+## Names the checks rely on
+
+Accessible names the frozen checks use that the text above does not state. Kept by `nosrc names --write`.
+
+- a region named "Transactions"
+- a region named "Summary"
