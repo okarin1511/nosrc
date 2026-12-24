@@ -1,0 +1,28 @@
+{
+  "stages": {
+    "1": {
+      "key": "a8ef9b60",
+      "passed": true
+    },
+    "2": {
+      "key": "6ab2249f",
+      "passed": true
+    },
+    "3": {
+      "key": "86d40a8a",
+      "passed": true
+    },
+    "4": {
+      "key": "39eb47e0",
+      "passed": false
+    },
+    "5": {
+      "key": "41817bad",
+      "passed": true
+    },
+    "6": {
+      "key": "f48cf358",
+      "passed": true
+    }
+  }
+}
