@@ -1,22 +1,24 @@
 #!/usr/bin/env node
 import { readFile, writeFile, rm, mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { readSpec } from '../lib/spec.mjs'
 import { generate } from '../lib/build.mjs'
-import { compileChecks, readChecks, runChecks } from '../lib/checks.mjs'
+import { compileChecks, readChecks, runChecks, writeProbe } from '../lib/checks.mjs'
 import { serve } from '../lib/serve.mjs'
 import { expandIdea } from '../lib/new.mjs'
 
-const MAX_ROUNDS = 4
+const FIX_ROUNDS = Number(process.env.NOSRC_FIX_ROUNDS ?? 3)
 const say = s => process.stdout.write(`${s}\n`)
+const hash = s => createHash('sha1').update(s).digest('hex').slice(0, 8)
 
 const USAGE = `nosrc — your app is its spec; code is a build artifact.
 
   nosrc new "<idea>" <dir>   write dir/app.md from a one-line idea: pages, data, staged behaviours
-  nosrc build [dir]     build the app from dir/app.md until every behaviour passes
-  nosrc rebuild [dir]   delete the generated code, then build it again from scratch
-  nosrc check [dir]     run the frozen checks against the current build`
+  nosrc build [dir]          build stage by stage until every behaviour passes; earlier stages' checks keep running
+  nosrc rebuild [dir]        delete the generated code, then build it again from app.md alone
+  nosrc check [dir] [--app <dir>]   run the frozen checks against the build (or against another app's index.html)`
 
 async function newApp(idea, dir) {
   if (!idea || !dir) throw new Error('usage: nosrc new "<one-line idea>" <dir>')
@@ -31,16 +33,22 @@ async function newApp(idea, dir) {
   if (r.problems.length) say(`warning: ${r.problems.join('; ')}`)
 }
 
+const line = r => `  ${r.pass ? '✓' : '✗'} ${r.text}`
+
 async function main([cmd, dir = '.', ...rest]) {
   if (cmd === 'new') return newApp(dir === '.' ? undefined : dir, rest[0])
   if (!['build', 'rebuild', 'check'].includes(cmd)) return say(USAGE)
+  if (dir.startsWith('--')) { rest.unshift(dir); dir = '.' }
   const root = resolve(dir)
+  const appAt = rest.indexOf('--app')
   const paths = {
     spec: join(root, 'app.md'),
-    build: join(root, '.nosrc', 'build'),
+    build: appAt >= 0 ? resolve(rest[appAt + 1]) : join(root, '.nosrc', 'build'),
     checks: join(root, '.nosrc', 'checks'),
     shots: join(root, '.nosrc', 'shots'),
+    work: join(root, '.nosrc', 'work'),
     state: join(root, '.nosrc', 'state.json'),
+    report: join(root, '.nosrc', 'report.json'),
   }
   if (!existsSync(paths.spec)) throw new Error(`no app.md in ${root}`)
   const spec = await readSpec(paths.spec)
@@ -48,49 +56,106 @@ async function main([cmd, dir = '.', ...rest]) {
 
   if (cmd === 'rebuild') await rm(paths.build, { recursive: true, force: true })
   await mkdir(join(root, '.nosrc'), { recursive: true })
-  const state = existsSync(paths.state) ? JSON.parse(await readFile(paths.state, 'utf8')) : {}
+  const state = cmd !== 'rebuild' && existsSync(paths.state) ? JSON.parse(await readFile(paths.state, 'utf8')) : {}
+  state.stages ??= {}
   const started = Date.now()
   const spent = { tokens: 0, cost: 0 }
-  const add = r => { spent.tokens += r.tokens; spent.cost += r.cost }
-
-  const frozen = async () => (await readChecks(
-    { behaviors: spec.behaviors.filter(b => existsSync(join(paths.checks, `${b.id}.mjs`))) }, paths.checks))
-
-  if (cmd !== 'check' && (!existsSync(join(paths.build, 'index.html')) || state.spec !== spec.hash)) {
-    say(`compiling ${spec.behaviors.length} behaviours into an app…`)
-    add(await generate(spec, { dir: paths.build, checks: await frozen() }))
-  }
+  const add = r => { spent.tokens += r.tokens; spent.cost += r.cost; return r }
 
   const server = await serve(paths.build)
   try {
-    if (cmd !== 'check') {
-      const c = await compileChecks(spec, paths.checks, server.url)
-      add(c)
-      if (c.compiled) say(`froze ${c.compiled} new check${c.compiled > 1 ? 's' : ''}`)
+    if (cmd === 'check') {
+      const results = await runChecks(spec.behaviors, paths.checks, server.url, paths.shots)
+      for (const s of spec.stages) {
+        const rs = results.filter(r => r.stage === s.n)
+        say(`\n${s.name}: ${rs.filter(r => r.pass).length}/${rs.length}`)
+        for (const r of rs) say(line(r))
+      }
+      const passed = results.filter(r => r.pass).length
+      say(`\n${passed}/${results.length} behaviours pass`)
+      await writeFile(paths.report, JSON.stringify({ cmd, app: paths.build, stages: stageSummary(spec, results), passed, total: results.length }, null, 2))
+      if (passed < results.length) process.exitCode = 1
+      return
     }
-    let results
-    for (let round = 1; ; round++) {
-      results = await runChecks(spec, paths.checks, server.url, paths.shots)
-      const failed = results.filter(r => !r.pass)
-      say(`\nround ${round}: ${results.length - failed.length}/${results.length} behaviours pass`)
-      for (const r of results) say(`  ${r.pass ? '✓' : '✗'} ${r.text}`)
-      if (!failed.length || cmd === 'check' || round === MAX_ROUNDS) break
-      say('fixing…')
-      add(await generate(spec, { dir: paths.build, checks: await frozen(), failures: failed }))
+
+    const probe = await writeProbe(join(root, '.nosrc', 'probe'), server.url)
+    const preamble = spec.text.slice(0, Math.max(0, spec.text.search(/^## Behaviors\s*$/m)))
+    const report = []
+    let results = []
+    for (const stage of spec.stages) {
+      const t0 = Date.now(), c0 = spent.cost
+      const upto = spec.behaviors.filter(b => b.stage <= stage.n)
+      const key = hash(preamble + upto.map(b => b.id).join())
+      const built = existsSync(join(paths.build, 'index.html'))
+      const known = state.stages[stage.n]
+      const row = { stage: stage.n, name: stage.name, behaviours: stage.behaviors.length, generated: false, rounds: 0 }
+      say(`\n== ${stage.name} (${stage.behaviors.length} behaviours, ${upto.length} checked) ==`)
+
+      const frozen = async () => readChecks(upto.filter(b => existsSync(join(paths.checks, `${b.id}.mjs`))), paths.checks)
+      const context = { dir: paths.build, stage, probe, checksDir: paths.checks, shots: paths.shots }
+      if (!(built && known?.key === key && known.passed)) {
+        say(built ? 'extending the app…' : 'generating the app…')
+        add(await generate(spec, { ...context, fresh: !built, checks: await frozen() }))
+        row.generated = true
+      }
+      const c = add(await compileChecks(spec, stage.behaviors, paths, server.url))
+      if (c.compiled) say(`froze ${c.compiled} new check${c.compiled > 1 ? 's' : ''} ($${c.cost.toFixed(2)})`)
+      for (const r of c.rejected) say(`  ! no check for "${r.text}": ${r.why}`)
+      row.checksCompiled = c.compiled
+      row.checksRejected = c.rejected.length
+      row.checkCost = +c.cost.toFixed(4)
+
+      const before = new Set(results.filter(r => r.pass).map(r => r.id))
+      for (let round = 0; ; round++) {
+        results = await runChecks(upto, paths.checks, server.url, paths.shots)
+        const failed = results.filter(r => !r.pass)
+        const regressed = failed.filter(r => before.has(r.id))
+        if (round === 0) row.regressionsIntroduced = regressed.length
+        say(`round ${round + 1}: ${upto.length - failed.length}/${upto.length} pass${regressed.length ? ` (${regressed.length} earlier-stage regressions)` : ''}`)
+        for (const r of failed) say(line(r))
+        const fixable = failed.filter(r => !r.nocheck)
+        if (!fixable.length || round === FIX_ROUNDS) break
+        say('fixing…')
+        add(await generate(spec, { ...context, checks: await frozen(), failures: fixable }))
+        row.rounds++
+      }
+      const mine = results.filter(r => r.stage === stage.n)
+      Object.assign(row, {
+        passed: mine.filter(r => r.pass).length,
+        cumulativePassed: results.filter(r => r.pass).length,
+        cumulative: upto.length,
+        regressionsRemaining: results.filter(r => !r.pass && before.has(r.id)).length,
+        secs: Math.round((Date.now() - t0) / 1000),
+        cost: +(spent.cost - c0).toFixed(4),
+      })
+      report.push(row)
+      state.stages[stage.n] = { key, passed: results.every(r => r.pass) }
+      await writeFile(paths.state, JSON.stringify(state, null, 2))
     }
-    await writeFile(paths.state, JSON.stringify({ spec: spec.hash }, null, 2))
-    const secs = ((Date.now() - started) / 1000).toFixed(0)
-    say(`\n${secs}s · ${spent.tokens.toLocaleString()} output tokens · $${spent.cost.toFixed(2)} · app at ${paths.build}/index.html`)
-    if (results.some(r => !r.pass)) {
-      for (const r of results.filter(r => !r.pass)) say(`\n✗ ${r.text}\n  ${r.error.replace(/\n/g, '\n  ')}`)
-      process.exitCode = 1
+
+    const secs = Math.round((Date.now() - started) / 1000)
+    say('\nstage                                   pass   cumulative  rounds  time    cost')
+    for (const r of report) {
+      say(`${r.name.slice(0, 38).padEnd(38)} ${`${r.passed}/${r.behaviours}`.padStart(6)} ${`${r.cumulativePassed}/${r.cumulative}`.padStart(11)} ${String(r.rounds).padStart(7)} ${`${r.secs}s`.padStart(6)} ${`$${r.cost.toFixed(2)}`.padStart(7)}`)
     }
+    const passed = results.filter(r => r.pass).length
+    say(`\n${passed}/${results.length} behaviours pass · ${secs}s · ${spent.tokens.toLocaleString()} output tokens · $${spent.cost.toFixed(2)} · app at ${paths.build}/index.html`)
+    await writeFile(paths.report, JSON.stringify({ cmd, secs, cost: +spent.cost.toFixed(4), tokens: spent.tokens, passed, total: results.length, stages: report,
+      failing: results.filter(r => !r.pass).map(r => ({ id: r.id, stage: r.stage, text: r.text, error: r.error })) }, null, 2))
+    if (passed < results.length) process.exitCode = 1
   } finally {
     server.close()
   }
 }
 
+function stageSummary(spec, results) {
+  return spec.stages.map(s => {
+    const rs = results.filter(r => r.stage === s.n)
+    return { stage: s.n, name: s.name, passed: rs.filter(r => r.pass).length, behaviours: rs.length }
+  })
+}
+
 main(process.argv.slice(2)).catch(e => {
-  process.stderr.write(`nosrc: ${e.message}\n`)
+  process.stderr.write(`nosrc: ${e.stack ?? e.message}\n`)
   process.exitCode = 1
 })

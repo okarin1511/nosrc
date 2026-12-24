@@ -8,18 +8,39 @@ Target: a static site in the current directory. Entry point index.html. Plain HT
 JavaScript (ES modules are fine). No build step, no package installs, no network requests,
 no CDNs. Keep state in localStorage when the spec implies it should survive a reload.
 The look is part of the product: make it polished and deliberate, not a default template.
+Use real, accessible HTML: buttons are <button>, fields have labels, sections and lists
+have headings or aria-labels that match the spec's names, dialogs use role="dialog".
 
 Frozen checks, when given, are the contract. Use the exact visible text, labels and roles
 they rely on. Never change the spec or the checks. Do not write tests or a README.
 When done, reply with one line saying what you did.`
 
-export async function generate(spec, { dir, checks = [], failures = [] }) {
+// Builds (or extends, or fixes) the app for stages 1..stage.n of the spec.
+// `fresh` means the directory is empty; otherwise the existing code is kept
+// and edited in place, so passing behaviour is never regenerated from scratch.
+export async function generate(spec, { dir, stage, fresh, checks = [], failures = [], probe, checksDir, shots }) {
   await mkdir(dir, { recursive: true })
+  const last = spec.stages.length
   const parts = [`Spec (app.md):\n${spec.text}`]
-  if (checks.length) parts.push(`Frozen checks the app must pass:\n${checks.map(c => c.source).join('\n')}`)
+  const scope = stage.n === last
+    ? 'Build every stage of the spec.'
+    : `Build stages 1 to ${stage.n} of ${last} (up to and including "${stage.name}"). Later stages come in later builds: do not build them yet, but shape the data and layout so they fit.`
   if (failures.length) {
-    parts.push(`The current build in this directory fails these checks. Fix the app, not the checks:\n${
-      failures.map(f => `- ${f.text}\n  ${f.error.replace(/\n/g, '\n  ')}`).join('\n')}`)
+    parts.push(`${scope}\nThe app in this directory fails some frozen checks. Fix the app, not the checks. Edit the existing code in place; do not rewrite it from scratch, and keep every behaviour that passes working.`)
+  } else if (fresh) {
+    parts.push(scope)
+  } else {
+    parts.push(`${scope}\nThe app in this directory already passes the checks for the earlier stages. Extend it in place for "${stage.name}"; do not rewrite it from scratch, and keep everything that works.`)
   }
-  return claude(parts.join('\n\n'), { cwd: dir, tools: 'Read,Write,Edit,Glob,Grep,Bash', system: SYSTEM })
+  if (checks.length) parts.push(`Frozen checks the app must pass (each runs in a fresh browser with empty storage):\n${checks.map(c => c.source).join('\n')}`)
+  if (failures.length) {
+    parts.push(`Failing checks, with the error and a screenshot of the page when it failed (open the screenshot with Read):\n${
+      failures.map(f => `- ${f.text}\n  check: ${f.id}.mjs\n  screenshot: ${f.shot}\n  ${f.error.replace(/\n/g, '\n  ')}`).join('\n')}`)
+  }
+  if (probe && checks.length) {
+    parts.push(`To see the app the way the checks do, run \`node ${probe} <path to a check file>\`: it runs that check in a fresh browser against the app as it is on disk now and prints PASS or the failure plus the page's accessibility tree. The frozen checks are in ${checksDir}. Re-run the failing checks before you finish.`)
+  }
+  return claude(parts.join('\n\n'), {
+    cwd: dir, tools: 'Read,Write,Edit,Glob,Grep,Bash', system: SYSTEM, budget: 5, dirs: [shots, checksDir].filter(Boolean),
+  })
 }

@@ -1,93 +1,163 @@
 import { readFile, writeFile, readdir, rm, mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { join, dirname } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium, expect } from '@playwright/test'
 import { claude } from './claude.mjs'
 
 const CHECK_TIMEOUT_MS = 20_000
+const PARALLEL = 6
+const PROBE = join(dirname(fileURLToPath(import.meta.url)), 'probe.mjs')
 
-const SYSTEM = `You turn one sentence describing app behaviour into one Playwright check.
-Reply with only a JavaScript module, no prose, no code fences:
+// A check may only drive the page the way a person would. Anything that could
+// read the app's source or storage would make it a white-box test.
+const FORBIDDEN = [
+  [/\bimport\b|\brequire\s*\(/, 'imports'],
+  [/\bprocess\.|\bfetch\s*\(|page\.request|\bfs\b/, 'Node or network access'],
+  [/\.evaluate\w*\s*\(|\.\$\$?\(|addInitScript|localStorage|sessionStorage/, 'reading the page from inside'],
+  [/locator\(\s*['"`]\s*(?![^'"`]*(?:role=|text=))/, 'CSS or XPath selectors'],
+  [/getByTestId/, 'test ids'],
+]
+
+export function lintCheck(source) {
+  return FORBIDDEN.filter(([re]) => re.test(source.replace(/^\/\/.*$/gm, ''))).map(([, why]) => why)
+}
+
+const SYSTEM = `You write frozen browser checks for an app you cannot see the source of.
+Each behaviour sentence becomes one Playwright check module:
 
 export default async ({ page, expect }) => {
-  // steps
+  // steps a person would take, then assertions
 }
 
-The page is already open at the app's start URL with empty storage.
-Use only what a person can see: page.getByRole, getByLabel, getByText, getByPlaceholder.
-Never use CSS selectors, XPath or test ids: you cannot see the source and it is regenerated often.
-Assert exactly what the sentence says and nothing more. Prefer exact visible text in assertions.`
+The page is already open at the app's start URL with empty storage (a fresh visit).
+Drive it only through what a person sees: page.getByRole, getByLabel, getByText,
+getByPlaceholder, and locators chained from those (filter({ hasText }), nth, first).
+Never use CSS selectors, XPath, test ids, page.evaluate or storage: the code is regenerated often.
+page.reload() is how to test that something survives a reload.
 
-const strip = s => s.trim().replace(/^```\w*\n?/, '').replace(/\n?```$/, '').trim()
+The checks are the contract the app is rebuilt against, so they must be right:
+- Assert exactly what the sentence says, nothing more. Quoted text in the sentence wins
+  over whatever the app shows; if the app disagrees with the sentence, the check fails and
+  the app gets fixed. Never weaken a check to make it pass.
+- Use the running app only to learn what the sentence leaves open: which role a control has,
+  how a list or panel is labelled, where a count appears. When the app does not have the
+  control yet, use the role and name the sentence implies (a "Send" button is
+  getByRole('button', { name: 'Send' })).
+- Avoid strict-mode ambiguity: the same text often appears in several places (a heading and a
+  list item, a message and a search result). Scope locators to a region, list, dialog or
+  article, use exact: true, or getByRole with a name.
+- Do the setup the sentence describes yourself (send the message, create the item); never rely
+  on another check having run.
+
+Tool: \`node probe.mjs <file.mjs>\` runs a check file against the running app in a fresh browser
+and prints PASS or the failure, then the accessibility tree of the page where it ended.
+\`node probe.mjs\` alone prints the start page's tree. Write scratch files to explore a flow
+(steps without assertions), then probe them. Probe every check you write. When a check fails,
+decide whether the check is wrong (your guess at a name or flow, strict-mode ambiguity,
+a Playwright mistake): fix it; or the app is wrong (the sentence's behaviour is missing or
+different): keep the check as it is. Reply at the end with one line per check: id, PASS or
+FAIL, and for FAIL why the app is wrong.`
 
 // Checks are compiled black-box, from the behaviour text and what the running
-// app shows, never from its source. Once written they are frozen: the code is
+// app shows, never from its source: the compiler can only run probe.mjs, which
+// drives the app in a browser. Once written they are frozen: the code is
 // rebuilt to satisfy them, not the other way round.
-export async function compileChecks(spec, dir, url) {
-  await mkdir(dir, { recursive: true })
+export async function compileChecks(spec, behaviors, paths, url) {
+  await mkdir(paths.checks, { recursive: true })
   const live = new Set(spec.behaviors.map(b => `${b.id}.mjs`))
-  const stale = (await readdir(dir)).filter(f => f.endsWith('.mjs') && !live.has(f))
-  await Promise.all(stale.map(f => rm(join(dir, f))))
+  const stale = (await readdir(paths.checks)).filter(f => f.endsWith('.mjs') && !live.has(f))
+  await Promise.all(stale.map(f => rm(join(paths.checks, f))))
 
-  const missing = spec.behaviors.filter(b => !existsSync(join(dir, `${b.id}.mjs`)))
-  if (!missing.length) return { compiled: 0, tokens: 0, cost: 0 }
+  const missing = behaviors.filter(b => !existsSync(join(paths.checks, `${b.id}.mjs`)))
+  const out = { compiled: 0, rejected: [], tokens: 0, cost: 0 }
+  if (!missing.length) return out
 
-  const snapshot = await ariaSnapshot(url)
-  const results = await Promise.all(missing.map(async b => {
-    const r = await claude(
-      `App spec:\n${spec.text}\n\nWhat the app currently shows (accessibility tree):\n${snapshot}\n\nBehaviour to check:\n${b.text}`,
-      { system: SYSTEM })
-    await writeFile(join(dir, `${b.id}.mjs`), `// ${b.text}\n${strip(r.text)}\n`)
-    return r
-  }))
-  return {
-    compiled: missing.length,
-    tokens: results.reduce((n, r) => n + r.tokens, 0),
-    cost: results.reduce((n, r) => n + r.cost, 0),
+  const work = join(paths.work, 'checks')
+  await rm(paths.work, { recursive: true, force: true })
+  await mkdir(work, { recursive: true })
+  await writeProbe(paths.work, url)
+
+  const earlier = (await readChecks(spec.behaviors.filter(b => !missing.includes(b) && existsSync(join(paths.checks, `${b.id}.mjs`))), paths.checks))
+    .slice(-6)
+  const prompt = [
+    `App spec (app.md):\n${spec.text}`,
+    earlier.length ? `Some checks already frozen for this app, for consistent naming:\n${earlier.map(c => c.source).join('\n')}` : '',
+    `Write one check per behaviour below, each to the file named before it:\n${
+      missing.map(b => `checks/${b.id}.mjs: ${b.text}`).join('\n')}`,
+  ].filter(Boolean).join('\n\n')
+  const r = await claude(prompt, {
+    cwd: paths.work, system: SYSTEM, tools: 'Bash,Write,Edit', allow: ['Bash(node probe.mjs:*)', 'Write', 'Edit'], budget: 4,
+  })
+  out.tokens += r.tokens
+  out.cost += r.cost
+  for (const b of missing) {
+    const draft = join(work, `${b.id}.mjs`)
+    if (!existsSync(draft)) { out.rejected.push({ ...b, why: 'not written' }); continue }
+    const source = (await readFile(draft, 'utf8')).replace(/^\/\/ .*\n/, '')
+    const problems = lintCheck(source)
+    if (problems.length) { out.rejected.push({ ...b, why: problems.join(', ') }); continue }
+    await writeFile(join(paths.checks, `${b.id}.mjs`), `// ${b.text}\n${source.trim()}\n`)
+    out.compiled++
   }
+  return out
 }
 
-async function ariaSnapshot(url) {
-  const browser = await chromium.launch()
+// `node probe.mjs` in dir runs lib/probe.mjs against the app at url.
+export async function writeProbe(dir, url) {
+  await mkdir(dir, { recursive: true })
+  const file = join(dir, 'probe.mjs')
+  await writeFile(file, `import { probe } from ${JSON.stringify(pathToFileURL(PROBE).href)}\nawait probe(${JSON.stringify(url)}, process.argv[2])\n`)
+  return file
+}
+
+export async function readChecks(behaviors, dir) {
+  return Promise.all(behaviors.map(async b => ({ ...b, source: await readFile(join(dir, `${b.id}.mjs`), 'utf8') })))
+}
+
+// Runs one check module in a fresh browser context (empty storage).
+export async function runCheck(browser, file, url, shot) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  const page = await context.newPage()
+  page.setDefaultTimeout(5_000)
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
   try {
-    const page = await browser.newPage()
+    const mod = await import(`${pathToFileURL(file).href}?t=${Date.now()}`)
     await page.goto(url)
-    return await page.locator('body').ariaSnapshot()
+    let timer
+    await Promise.race([
+      mod.default({ page, expect }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${CHECK_TIMEOUT_MS}ms`)), CHECK_TIMEOUT_MS) }),
+    ]).finally(() => clearTimeout(timer))
+    return { pass: true, page, context }
+  } catch (e) {
+    const pageErrors = errors.length ? `\nPage errors: ${errors.slice(0, 3).join(' | ')}` : ''
+    return { pass: false, error: `${e.message.split('\n').slice(0, 8).join('\n')}${pageErrors}`, page, context }
   } finally {
-    await browser.close()
+    if (shot) await page.screenshot({ path: shot }).catch(() => {})
   }
 }
 
-export async function readChecks(spec, dir) {
-  return Promise.all(spec.behaviors.map(async b => ({ ...b, source: await readFile(join(dir, `${b.id}.mjs`), 'utf8') })))
-}
-
-export async function runChecks(spec, dir, url, shots) {
+export async function runChecks(behaviors, dir, url, shots) {
   await mkdir(shots, { recursive: true })
   const browser = await chromium.launch()
   try {
-    return await Promise.all(spec.behaviors.map(async b => {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-      const page = await context.newPage()
-      const errors = []
-      page.on('pageerror', e => errors.push(e.message))
-      try {
-        const mod = await import(`${pathToFileURL(join(dir, `${b.id}.mjs`)).href}?t=${Date.now()}`)
-        await page.goto(url)
-        await Promise.race([
-          mod.default({ page, expect }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error(`timed out after ${CHECK_TIMEOUT_MS}ms`)), CHECK_TIMEOUT_MS)),
-        ])
-        return { ...b, pass: true }
-      } catch (e) {
-        const pageErrors = errors.length ? `\nPage errors: ${errors.join(' | ')}` : ''
-        return { ...b, pass: false, error: `${e.message.split('\n').slice(0, 6).join('\n')}${pageErrors}` }
-      } finally {
-        await page.screenshot({ path: join(shots, `${b.id}.png`) }).catch(() => {})
-        await context.close()
+    const results = new Array(behaviors.length)
+    let next = 0
+    await Promise.all(Array.from({ length: PARALLEL }, async () => {
+      while (next < behaviors.length) {
+        const i = next++
+        const b = behaviors[i]
+        const file = join(dir, `${b.id}.mjs`)
+        if (!existsSync(file)) { results[i] = { ...b, pass: false, error: 'no frozen check (it could not be compiled)', nocheck: true }; continue }
+        const shot = join(shots, `${b.id}.png`)
+        const r = await runCheck(browser, file, url, shot)
+        await r.context.close()
+        results[i] = { ...b, pass: r.pass, error: r.error, shot }
       }
     }))
+    return results
   } finally {
     await browser.close()
   }
