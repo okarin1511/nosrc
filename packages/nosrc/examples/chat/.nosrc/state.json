@@ -2,27 +2,27 @@
   "stages": {
     "1": {
       "key": "b41caa08",
-      "passed": false
+      "passed": true
     },
     "2": {
       "key": "ecf52dc4",
-      "passed": false
+      "passed": true
     },
     "3": {
       "key": "4240931e",
-      "passed": false
+      "passed": true
     },
     "4": {
       "key": "169a6b59",
-      "passed": false
+      "passed": true
     },
     "5": {
       "key": "bfed2c94",
-      "passed": false
+      "passed": true
     },
     "6": {
       "key": "ed526baf",
-      "passed": false
+      "passed": true
     }
   }
 }
