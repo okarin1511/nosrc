@@ -1,0 +1,65 @@
+# nosrc on broad prompts
+
+Behaviours passing per stage, scored by the same frozen checks. "build" is `nosrc build` from the app.md that `nosrc new` wrote; "rebuild" deletes the code and builds again from app.md alone; "baseline" is one plain `claude -p` given only the one-line idea (plus "static web app, index.html, no build step") in an empty directory; "baseline: app.md" is the same single call given the app.md that `nosrc new` wrote instead of the idea; "+ names" is that call once app.md also lists the accessible names the checks use. Sonnet throughout, one run each.
+
+## chat: "build an open-source team chat app like Slack"
+
+| stage | build | rebuild | baseline: idea | baseline: app.md | baseline: app.md + names |
+|---|---|---|---|---|---|
+| Stage 1: Core messaging | 7/8 | 8/8 | 0/8 | 2/8 | 8/8 |
+| Stage 2: Channels and people | 8/8 | 8/8 | 0/8 | 0/8 | 8/8 |
+| Stage 3: Direct messages | 4/4 | 4/4 | 0/4 | 0/4 | 4/4 |
+| Stage 4: Editing, deleting and reactions | 9/9 | 9/9 | 0/9 | 0/9 | 9/9 |
+| Stage 5: Threads | 7/7 | 7/7 | 0/7 | 0/7 | 7/7 |
+| Stage 6: Unread, search and membership | 9/9 | 9/9 | 0/9 | 2/9 | 8/9 |
+| **all** | **44/45** | **45/45** | **0/45** | **4/45** | **44/45** |
+| time, cost | 411s, $2.19 | 1358s, $1.41 | 65s, $0.25 | 52s, $0.20 | 53s, $0.20 |
+
+- build: 1 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.04 of it compiling checks
+- rebuild: 0 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $0.12 of it compiling checks
+
+## finance: "a personal finance tracker"
+
+| stage | build | rebuild | baseline: idea | baseline: app.md | baseline: app.md + names |
+|---|---|---|---|---|---|
+| Stage 1: Core tracking | 8/8 | 8/8 | 0/8 | 2/8 | 5/8 |
+| Stage 2: Editing and removing | 6/6 | 6/6 | 0/6 | 0/6 | 4/6 |
+| Stage 3: Categories | 7/7 | 7/7 | 0/7 | 3/7 | 4/7 |
+| Stage 4: Filtering and search | 6/7 | 6/7 | 0/7 | 0/7 | 4/7 |
+| Stage 5: Budgets | 8/8 | 8/8 | 0/8 | 6/8 | 7/8 |
+| Stage 6: Monthly summary and persistence | 7/7 | 7/7 | 0/7 | 2/7 | 6/7 |
+| **all** | **43/43** | **43/43** | **0/43** | **13/43** | **30/43** |
+| time, cost | 536s, $2.75 | 1280s, $1.70 | 47s, $0.20 | 46s, $0.20 | 41s, $0.19 |
+
+- build: 4 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.16 of it compiling checks
+- rebuild: 4 fix rounds, 0 earlier-stage regressions caught (0 left at the end)
+
+## recipes: "a recipe manager where I can save recipes and plan meals for the week"
+
+| stage | build | rebuild | baseline: idea | baseline: app.md | baseline: app.md + names |
+|---|---|---|---|---|---|
+| Stage 1: Recipe basics | 8/8 | 8/8 | 0/8 | 3/8 | 8/8 |
+| Stage 2: Editing and deleting | 7/7 | 7/7 | 0/7 | 2/7 | 6/7 |
+| Stage 3: Search, filter and favourites | 8/8 | 8/8 | 0/8 | 1/8 | 8/8 |
+| Stage 4: Weekly meal plan | 10/10 | 10/10 | 0/10 | 0/10 | 0/10 |
+| Stage 5: Servings and shopping list | 9/9 | 9/9 | 0/9 | 2/9 | 2/9 |
+| **all** | **42/42** | **42/42** | **0/42** | **8/42** | **24/42** |
+| time, cost | 394s, $2.06 | 576s, $1.03 | 46s, $0.20 | 41s, $0.18 | 40s, $0.18 |
+
+- build: 2 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.02 of it compiling checks
+- rebuild: 0 fix rounds, 0 earlier-stage regressions caught (0 left at the end)
+
+## How to read it
+
+- Per-stage cells are the state at the end of that stage. Finance stage 4 shows 6/7 in build and rebuild because its search check was wrong (it expected "DECAF" to match "cof"); the fix loop spent 3 rounds on it each time and the app was bent to pass it in stage 5. `nosrc review` found it afterwards; it was recompiled correctly and the app passes 43/43 against the corrected check.
+- The chat build's 45th check was rejected by the black-box lint (it used CSS `option:checked`) and never retried; the retry added afterwards compiled it during the rebuild.
+- Rebuild times are inflated: the three rebuilds and a build ran at the same time. Cost is not affected.
+- Baselines are scored with the checks as they are now (exact names), except chat and finance "baseline: app.md", scored before that change and not re-run (their app directories were reused for the names runs).
+- No earlier-stage regression happened in any run, so regression detection is wired up but unproven here.
+- Blank page against the chat checks: 0/45. Chat checks run 3 more times against the build: 45/45 each time.
+
+## What the numbers say
+
+- `nosrc build` from a one-line idea reached 44/45, 43/43 and 42/42 behaviours for about $2-3 and 6-9 minutes, and a rebuild from app.md alone matched it for $1-1.7.
+- A single `claude -p` from the idea scores 0 on every app. That is not "it built nothing": it built a working chat app, with its own names. The frozen checks are a contract on names as well as behaviour, so an app built without app.md cannot be compared on them.
+- Given app.md, the single call scored 4/45, 13/43, 8/42. Most failures were names the checks had copied from nosrc's own build that app.md never states (a list named "Messages") and substring name matches ("Category" also matching "Filter by category"). With the names written into app.md and exact-name checks: 44/45, 30/43, 24/42. So for chat, almost all of nosrc's advantage over one call was the spec plus its names; for finance and recipes the staged check-and-fix loop is still worth 13 and 18 behaviours.
