@@ -9,6 +9,7 @@ import { compileChecks, readChecks, runChecks, writeProbe } from '../lib/checks.
 import { serve } from '../lib/serve.mjs'
 import { expandIdea } from '../lib/new.mjs'
 import { hiddenNames, withNames } from '../lib/names.mjs'
+import { reviewChecks } from '../lib/review.mjs'
 
 const FIX_ROUNDS = Number(process.env.NOSRC_FIX_ROUNDS ?? 3)
 const say = s => process.stdout.write(`${s}\n`)
@@ -20,6 +21,7 @@ const USAGE = `nosrc — your app is its spec; code is a build artifact.
   nosrc build [dir]          build stage by stage until every behaviour passes; earlier stages' checks keep running
   nosrc rebuild [dir]        delete the generated code, then build it again from app.md alone
   nosrc names [dir] [--write]  list names the frozen checks use that app.md never states; --write adds them to app.md
+  nosrc review [dir]         re-read every frozen check against its sentence, without the app, and flag wrong ones
   nosrc check [dir] [--app <dir>]   run the frozen checks against the build (or against another app's index.html)`
 
 async function newApp(idea, dir) {
@@ -50,7 +52,26 @@ async function names(dir, write) {
   }
 }
 
+async function review(dir) {
+  const root = resolve(dir)
+  const spec = await readSpec(join(root, 'app.md'))
+  const checks = join(root, '.nosrc', 'checks')
+  let cost = 0, flagged = 0
+  const runs = await Promise.all(spec.stages.map(async s =>
+    reviewChecks(spec.text, await readChecks(s.behaviors.filter(b => existsSync(join(checks, `${b.id}.mjs`))), checks))))
+  for (const r of runs) {
+    cost += r.cost
+    if (r.unreadable) say(`  ? unreadable review: ${r.unreadable}`)
+    for (const f of r.flagged) {
+      flagged++
+      say(`  ! ${f.id}: ${spec.behaviors.find(b => b.id === f.id).text}\n    ${f.why}`)
+    }
+  }
+  say(`${flagged} of ${spec.behaviors.length} checks flagged · $${cost.toFixed(2)}`)
+}
+
 async function main([cmd, dir = '.', ...rest]) {
+  if (cmd === 'review') return review(dir)
   if (cmd === 'new') return newApp(dir === '.' ? undefined : dir, rest[0])
   if (cmd === 'names') return names(dir.startsWith('--') ? '.' : dir, [dir, ...rest].includes('--write'))
   if (!['build', 'rebuild', 'check'].includes(cmd)) return say(USAGE)
