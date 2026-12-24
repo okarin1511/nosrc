@@ -1,0 +1,46 @@
+{
+  "idea": "a personal finance tracker",
+  "secs": 47,
+  "cost": 0.2044,
+  "tokens": 8700,
+  "passed": 0,
+  "total": 43,
+  "stages": [
+    {
+      "stage": 1,
+      "name": "Stage 1: Core tracking",
+      "passed": 0,
+      "behaviours": 8
+    },
+    {
+      "stage": 2,
+      "name": "Stage 2: Editing and removing",
+      "passed": 0,
+      "behaviours": 6
+    },
+    {
+      "stage": 3,
+      "name": "Stage 3: Categories",
+      "passed": 0,
+      "behaviours": 7
+    },
+    {
+      "stage": 4,
+      "name": "Stage 4: Filtering and search",
+      "passed": 0,
+      "behaviours": 7
+    },
+    {
+      "stage": 5,
+      "name": "Stage 5: Budgets",
+      "passed": 0,
+      "behaviours": 8
+    },
+    {
+      "stage": 6,
+      "name": "Stage 6: Monthly summary and persistence",
+      "passed": 0,
+      "behaviours": 7
+    }
+  ]
+}
