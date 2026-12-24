@@ -6,17 +6,33 @@ import { readSpec } from '../lib/spec.mjs'
 import { generate } from '../lib/build.mjs'
 import { compileChecks, readChecks, runChecks } from '../lib/checks.mjs'
 import { serve } from '../lib/serve.mjs'
+import { expandIdea } from '../lib/new.mjs'
 
 const MAX_ROUNDS = 4
 const say = s => process.stdout.write(`${s}\n`)
 
 const USAGE = `nosrc — your app is its spec; code is a build artifact.
 
+  nosrc new "<idea>" <dir>   write dir/app.md from a one-line idea: pages, data, staged behaviours
   nosrc build [dir]     build the app from dir/app.md until every behaviour passes
   nosrc rebuild [dir]   delete the generated code, then build it again from scratch
   nosrc check [dir]     run the frozen checks against the current build`
 
-async function main([cmd, dir = '.']) {
+async function newApp(idea, dir) {
+  if (!idea || !dir) throw new Error('usage: nosrc new "<one-line idea>" <dir>')
+  const spec = join(resolve(dir), 'app.md')
+  if (existsSync(spec)) throw new Error(`${spec} already exists`)
+  say(`expanding "${idea}" into app.md…`)
+  const r = await expandIdea(idea)
+  await mkdir(resolve(dir), { recursive: true })
+  await writeFile(spec, r.text)
+  for (const s of r.spec.stages) say(`  ${s.name}: ${s.behaviors.length} behaviours`)
+  say(`${r.spec.behaviors.length} behaviours in ${r.spec.stages.length} stages · $${r.cost.toFixed(2)} · ${spec}`)
+  if (r.problems.length) say(`warning: ${r.problems.join('; ')}`)
+}
+
+async function main([cmd, dir = '.', ...rest]) {
+  if (cmd === 'new') return newApp(dir === '.' ? undefined : dir, rest[0])
   if (!['build', 'rebuild', 'check'].includes(cmd)) return say(USAGE)
   const root = resolve(dir)
   const paths = {
