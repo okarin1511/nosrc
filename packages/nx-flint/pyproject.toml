@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nx-flint"
+version = "0.1.0"
+description = "A NetworkX backend that runs graph algorithms as native code compiled by Flint"
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+dependencies = ["networkx>=3.4", "flintlang"]
+
+[project.entry-points."networkx.backends"]
+flint = "nx_flint.interface:BackendInterface"
+
+[project.entry-points."networkx.backend_info"]
+flint = "nx_flint:get_info"
+
+[tool.setuptools.packages.find]
+where = ["src"]
