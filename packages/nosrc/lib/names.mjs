@@ -34,8 +34,10 @@ function stated(text, { role, name }) {
   return new RegExp(`${esc}\\s+(?:${words})\\b|\\b(?:${words})\\s+(?:called\\s+|named\\s+)?${esc}`).test(text)
 }
 
+// Judged against app.md without its own names section, so rewriting that
+// section always lists every hidden name, old and new.
 export function hiddenNames(specText, checks) {
-  const text = norm(specText)
+  const text = norm(withNames(specText, []))
   const hidden = new Map()
   for (const c of checks) {
     for (const n of namesIn(c.source)) {

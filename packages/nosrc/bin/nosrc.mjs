@@ -138,6 +138,14 @@ async function main([cmd, dir = '.', ...rest]) {
       const c = add(await compileChecks(spec, stage.behaviors, paths, server.url))
       if (c.compiled) say(`froze ${c.compiled} new check${c.compiled > 1 ? 's' : ''} ($${c.cost.toFixed(2)})`)
       for (const r of c.rejected) say(`  ! no check for "${r.text}": ${r.why}`)
+      // Names the new checks took from this build go into app.md, so a rebuild (or any other
+      // builder) from app.md alone can meet them.
+      const hidden = hiddenNames(spec.text, await frozen())
+      if (hidden.length) {
+        spec.text = withNames(spec.text, hidden)
+        await writeFile(paths.spec, spec.text)
+        say(`app.md now states ${hidden.length} name${hidden.length > 1 ? 's' : ''} the checks rely on`)
+      }
       row.checksCompiled = c.compiled
       row.checksRejected = c.rejected.length
       row.checkCost = +c.cost.toFixed(4)

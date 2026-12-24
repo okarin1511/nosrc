@@ -36,3 +36,9 @@ test('a container name counts as stated only next to its role word', () => {
   assert.deepEqual(hiddenNames('the "Channels" heading and the "New channel" dialog', [{ id: 'a', source: src }]).map(h => h.name), ['Channels'])
   assert.deepEqual(hiddenNames('the "Channels" list', [{ id: 'a', source: src }]).map(h => h.name), ['New channel'])
 })
+
+test('names already written to app.md are still reported, so a rewrite keeps them', () => {
+  const src = `getByRole('list', { name: 'Messages' })`
+  const spec = withNames('# A\n\n## Behaviors\n\n- one\n', [{ role: 'list', name: 'Messages' }])
+  assert.deepEqual(hiddenNames(spec, [{ id: 'a', source: src }]).map(h => h.name), ['Messages'])
+})
