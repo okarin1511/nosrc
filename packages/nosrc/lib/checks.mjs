@@ -4,6 +4,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium, expect } from '@playwright/test'
 import { claude } from './claude.mjs'
+import { reviewChecks } from './review.mjs'
 
 const CHECK_TIMEOUT_MS = 20_000
 const PARALLEL = 6
@@ -99,22 +100,31 @@ export async function compileChecks(spec, behaviors, paths, url) {
     out.tokens += r.tokens
     out.cost += r.cost
   }
+  // Lint, then an app-blind review against the sentence; only checks that pass both are frozen.
   const freeze = async todo => {
-    const rejected = []
+    const rejected = [], drafts = []
     for (const b of todo) {
       const draft = join(work, `${b.id}.mjs`)
       if (!existsSync(draft)) { rejected.push({ ...b, why: 'not written' }); continue }
       const source = (await readFile(draft, 'utf8')).replace(/^\/\/ .*\n/, '')
       const problems = lintCheck(source)
       if (problems.length) { rejected.push({ ...b, why: `uses ${problems.join(', ')}` }); continue }
-      await writeFile(join(paths.checks, `${b.id}.mjs`), `// ${b.text}\n${source.trim()}\n`)
+      drafts.push({ ...b, source })
+    }
+    const review = await reviewChecks(spec.text, drafts)
+    out.tokens += review.tokens
+    out.cost += review.cost
+    const flagged = new Map(review.flagged.map(f => [f.id, f.why]))
+    for (const d of drafts) {
+      if (flagged.has(d.id)) { rejected.push({ ...d, why: `review: ${flagged.get(d.id)}` }); continue }
+      await writeFile(join(paths.checks, `${d.id}.mjs`), `// ${d.text}\n${d.source.trim()}\n`)
       out.compiled++
     }
     return rejected
   }
   await session(prompt)
   let rejected = await freeze(missing)
-  // One retry for checks that were not written or broke the black-box rules.
+  // One retry for checks that were not written, broke the black-box rules or failed review.
   if (rejected.length) {
     await session(`${prompt}\n\nThese checks were not accepted. Rewrite each one and probe it:\n${
       rejected.map(b => `checks/${b.id}.mjs (${b.why}): ${b.text}`).join('\n')}`)
