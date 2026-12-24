@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const dir = join(here, 'results')
 const load = async f => existsSync(join(dir, f)) ? JSON.parse(await readFile(join(dir, f), 'utf8')) : null
-const apps = [...new Set((await readdir(dir)).map(f => f.match(/^(.+)-(build|rebuild|baseline)\.json$/)?.[1]).filter(Boolean))].sort()
+const apps = [...new Set((await readdir(dir)).map(f => f.match(/^(.+)-(build|rebuild|baseline|baseline-spec)\.json$/)?.[1]).filter(Boolean))].sort()
 
 const cell = (r, n) => {
   const s = r?.stages.find(x => x.stage === n)
@@ -18,17 +18,17 @@ const total = r => r ? `**${r.passed}/${r.total}**` : '–'
 const cost = r => r ? `${r.secs}s, $${r.cost.toFixed(2)}` : '–'
 
 const out = ['# nosrc on broad prompts', '',
-  'Behaviours passing per stage, scored by the same frozen checks. "build" is `nosrc build` from the app.md that `nosrc new` wrote; "rebuild" deletes the code and builds again from app.md alone; "baseline" is one plain `claude -p` given only the one-line idea (plus "static web app, index.html, no build step") in an empty directory. One run each.', '']
+  'Behaviours passing per stage, scored by the same frozen checks. "build" is `nosrc build` from the app.md that `nosrc new` wrote; "rebuild" deletes the code and builds again from app.md alone; "baseline" is one plain `claude -p` given only the one-line idea (plus "static web app, index.html, no build step") in an empty directory; "baseline: app.md" is the same single call given the app.md that `nosrc new` wrote instead of the idea. One run each.', '']
 for (const app of apps) {
-  const [build, rebuild, baseline] = await Promise.all(['build', 'rebuild', 'baseline'].map(k => load(`${app}-${k}.json`)))
+  const [build, rebuild, baseline, specOnly] = await Promise.all(['build', 'rebuild', 'baseline', 'baseline-spec'].map(k => load(`${app}-${k}.json`)))
   const ref = build ?? rebuild
   out.push(`## ${app}${baseline?.idea ? `: "${baseline.idea}"` : ''}`, '',
-    '| stage | build | rebuild | baseline |', '|---|---|---|---|')
+    '| stage | build | rebuild | baseline: idea | baseline: app.md |', '|---|---|---|---|---|')
   for (const s of ref.stages) {
-    out.push(`| ${s.name} | ${cell(build, s.stage)} | ${cell(rebuild, s.stage)} | ${cell(baseline, s.stage)} |`)
+    out.push(`| ${s.name} | ${cell(build, s.stage)} | ${cell(rebuild, s.stage)} | ${cell(baseline, s.stage)} | ${cell(specOnly, s.stage)} |`)
   }
-  out.push(`| **all** | ${total(build)} | ${total(rebuild)} | ${total(baseline)} |`,
-    `| time, cost | ${cost(build)} | ${cost(rebuild)} | ${cost(baseline)} |`, '')
+  out.push(`| **all** | ${total(build)} | ${total(rebuild)} | ${total(baseline)} | ${total(specOnly)} |`,
+    `| time, cost | ${cost(build)} | ${cost(rebuild)} | ${cost(baseline)} | ${cost(specOnly)} |`, '')
   const notes = []
   for (const [k, r] of [['build', build], ['rebuild', rebuild]]) {
     if (!r) continue
