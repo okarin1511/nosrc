@@ -24,7 +24,12 @@ export function claude(prompt, { cwd, tools = '', system, allow, budget, dirs = 
       try { r = JSON.parse(out) } catch {
         return reject(new Error(`claude exited ${code}: ${(err || out).slice(-400)}`))
       }
-      // A run stopped by its budget or turn cap still did work and cost money: report it, don't throw.
+      // A failed run (usage limit, API error) must not look like an empty answer: the fix loop
+      // would spend its rounds on nothing. A run stopped by its budget or turn cap still did
+      // work and cost money: report it, don't throw.
+      if (r.is_error && !/max_budget|max_turns/.test(r.subtype ?? '')) {
+        return reject(new Error(`claude failed (${r.subtype ?? 'error'}): ${String(r.result ?? err).slice(0, 300)}`))
+      }
       resolve({
         text: r.result ?? '', tokens: r.usage?.output_tokens ?? 0, ms: r.duration_ms ?? 0, cost: r.total_cost_usd ?? 0,
         stopped: r.subtype && r.subtype !== 'success' ? r.subtype : undefined,
