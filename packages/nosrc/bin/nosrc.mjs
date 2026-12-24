@@ -8,6 +8,7 @@ import { generate } from '../lib/build.mjs'
 import { compileChecks, readChecks, runChecks, writeProbe } from '../lib/checks.mjs'
 import { serve } from '../lib/serve.mjs'
 import { expandIdea } from '../lib/new.mjs'
+import { hiddenNames, withNames } from '../lib/names.mjs'
 
 const FIX_ROUNDS = Number(process.env.NOSRC_FIX_ROUNDS ?? 3)
 const say = s => process.stdout.write(`${s}\n`)
@@ -18,6 +19,7 @@ const USAGE = `nosrc — your app is its spec; code is a build artifact.
   nosrc new "<idea>" <dir>   write dir/app.md from a one-line idea: pages, data, staged behaviours
   nosrc build [dir]          build stage by stage until every behaviour passes; earlier stages' checks keep running
   nosrc rebuild [dir]        delete the generated code, then build it again from app.md alone
+  nosrc names [dir] [--write]  list names the frozen checks use that app.md never states; --write adds them to app.md
   nosrc check [dir] [--app <dir>]   run the frozen checks against the build (or against another app's index.html)`
 
 async function newApp(idea, dir) {
@@ -35,8 +37,22 @@ async function newApp(idea, dir) {
 
 const line = r => `  ${r.pass ? '✓' : '✗'} ${r.text}`
 
+async function names(dir, write) {
+  const root = resolve(dir)
+  const spec = await readSpec(join(root, 'app.md'))
+  const checks = join(root, '.nosrc', 'checks')
+  const hidden = hiddenNames(spec.text, await readChecks(spec.behaviors.filter(b => existsSync(join(checks, `${b.id}.mjs`))), checks))
+  for (const h of hidden) say(`  ${h.role} "${h.name}"  (${h.checks.length} check${h.checks.length > 1 ? 's' : ''})`)
+  say(`${hidden.length} name${hidden.length === 1 ? '' : 's'} the checks rely on that app.md does not state`)
+  if (write && hidden.length) {
+    await writeFile(join(root, 'app.md'), withNames(spec.text, hidden))
+    say('added them to app.md')
+  }
+}
+
 async function main([cmd, dir = '.', ...rest]) {
   if (cmd === 'new') return newApp(dir === '.' ? undefined : dir, rest[0])
+  if (cmd === 'names') return names(dir.startsWith('--') ? '.' : dir, [dir, ...rest].includes('--write'))
   if (!['build', 'rebuild', 'check'].includes(cmd)) return say(USAGE)
   if (dir.startsWith('--')) { rest.unshift(dir); dir = '.' }
   const root = resolve(dir)
