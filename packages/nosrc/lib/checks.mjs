@@ -47,7 +47,8 @@ The checks are the contract the app is rebuilt against, so they must be right:
   getByRole('button', { name: 'Send' })).
 - Locate by name with exact: true (getByRole('combobox', { name: 'Category', exact: true }),
   getByLabel('Amount', { exact: true })). Without it the name is a case-insensitive substring,
-  so "Category" also finds a "Filter by category" control in another build.
+  so "Category" also finds a "Filter by category" control in another build. Leave exact off
+  only for a control whose name carries changing content, like a reaction button "👍 2".
 - Avoid strict-mode ambiguity: the same text often appears in several places (a heading and a
   list item, a message and a search result). Scope locators to a region, list, dialog or
   article, use exact: true, or getByRole with a name.
