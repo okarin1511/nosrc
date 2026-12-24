@@ -45,6 +45,9 @@ The checks are the contract the app is rebuilt against, so they must be right:
   how a list or panel is labelled, where a count appears. When the app does not have the
   control yet, use the role and name the sentence implies (a "Send" button is
   getByRole('button', { name: 'Send' })).
+- Locate by name with exact: true (getByRole('combobox', { name: 'Category', exact: true }),
+  getByLabel('Amount', { exact: true })). Without it the name is a case-insensitive substring,
+  so "Category" also finds a "Filter by category" control in another build.
 - Avoid strict-mode ambiguity: the same text often appears in several places (a heading and a
   list item, a message and a search result). Scope locators to a region, list, dialog or
   article, use exact: true, or getByRole with a name.
