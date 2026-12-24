@@ -30,6 +30,22 @@ because they preserve **behaviour**, not because their output is identical. So n
 3. The generated code (`.nosrc/build/`) is gitignored. Rebuilding from scratch is the test that the spec
    is complete.
 
+## Broad prompts
+
+```
+nosrc new "build an open-source team chat app like Slack" examples/chat   # app.md: pages, data, 45 behaviours in 6 stages
+nosrc build examples/chat      # stage by stage; every earlier stage's checks keep running
+nosrc rebuild examples/chat    # delete the code, build again from app.md alone
+nosrc review examples/chat     # an app-blind second reading of every frozen check
+nosrc names examples/chat      # names the checks rely on that app.md does not state
+```
+
+Behaviours under `### Stage N: ...` headings are built in order. Each stage's checks are compiled by an
+agent that can only run `probe.mjs` (drive the app in a browser, print its accessibility tree), then
+reviewed against their sentence without the app, then frozen. A fix round edits the code in place and
+gets the failing checks, their errors and screenshots. Names the checks rely on are written back into
+app.md under "## Names the checks rely on". Results on three broad prompts: [bench/RESULTS.md](bench/RESULTS.md).
+
 ## Layout
 
 ```
@@ -50,4 +66,4 @@ node bin/nosrc.mjs rebuild examples/board
 node bin/nosrc.mjs check examples/board
 ```
 
-Early prototype: static web apps only, one example, every number from one run.
+Early prototype: static web apps only (localStorage), every number from one run.
