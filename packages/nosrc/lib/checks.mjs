@@ -47,6 +47,12 @@ The checks are the contract the app is rebuilt against, so they must be right:
 - Avoid strict-mode ambiguity: the same text often appears in several places (a heading and a
   list item, a message and a search result). Scope locators to a region, list, dialog or
   article, use exact: true, or getByRole with a name.
+- Lock only what the sentence (or the spec) names. The app is rebuilt from app.md alone, so a
+  detail you copy from the current app that the spec never states (a heading level, an
+  unnamed container's label, exact punctuation) is a hidden requirement a rebuild can miss.
+  Prefer getByRole with a name from the spec, and leave out \`level\`.
+- A select's current choice is checked with toHaveValue or toHaveText on the selected option
+  via getByRole('combobox', ...) and expect(...).toHaveValue(...), never with CSS like option:checked.
 - Do the setup the sentence describes yourself (send the message, create the item); never rely
   on another check having run.
 
@@ -86,20 +92,35 @@ export async function compileChecks(spec, behaviors, paths, url) {
     `Write one check per behaviour below, each to the file named before it:\n${
       missing.map(b => `checks/${b.id}.mjs: ${b.text}`).join('\n')}`,
   ].filter(Boolean).join('\n\n')
-  const r = await claude(prompt, {
-    cwd: paths.work, system: SYSTEM, tools: 'Bash,Write,Edit', allow: ['Bash(node probe.mjs:*)', 'Write', 'Edit'], budget: 4,
-  })
-  out.tokens += r.tokens
-  out.cost += r.cost
-  for (const b of missing) {
-    const draft = join(work, `${b.id}.mjs`)
-    if (!existsSync(draft)) { out.rejected.push({ ...b, why: 'not written' }); continue }
-    const source = (await readFile(draft, 'utf8')).replace(/^\/\/ .*\n/, '')
-    const problems = lintCheck(source)
-    if (problems.length) { out.rejected.push({ ...b, why: problems.join(', ') }); continue }
-    await writeFile(join(paths.checks, `${b.id}.mjs`), `// ${b.text}\n${source.trim()}\n`)
-    out.compiled++
+  const session = async text => {
+    const r = await claude(text, {
+      cwd: paths.work, system: SYSTEM, tools: 'Bash,Write,Edit', allow: ['Bash(node probe.mjs:*)', 'Write', 'Edit'], budget: 4,
+    })
+    out.tokens += r.tokens
+    out.cost += r.cost
   }
+  const freeze = async todo => {
+    const rejected = []
+    for (const b of todo) {
+      const draft = join(work, `${b.id}.mjs`)
+      if (!existsSync(draft)) { rejected.push({ ...b, why: 'not written' }); continue }
+      const source = (await readFile(draft, 'utf8')).replace(/^\/\/ .*\n/, '')
+      const problems = lintCheck(source)
+      if (problems.length) { rejected.push({ ...b, why: `uses ${problems.join(', ')}` }); continue }
+      await writeFile(join(paths.checks, `${b.id}.mjs`), `// ${b.text}\n${source.trim()}\n`)
+      out.compiled++
+    }
+    return rejected
+  }
+  await session(prompt)
+  let rejected = await freeze(missing)
+  // One retry for checks that were not written or broke the black-box rules.
+  if (rejected.length) {
+    await session(`${prompt}\n\nThese checks were not accepted. Rewrite each one and probe it:\n${
+      rejected.map(b => `checks/${b.id}.mjs (${b.why}): ${b.text}`).join('\n')}`)
+    rejected = await freeze(rejected)
+  }
+  out.rejected = rejected
   return out
 }
 
