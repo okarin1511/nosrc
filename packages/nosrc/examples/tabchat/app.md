@@ -65,3 +65,9 @@ A small team chat for a handful of coworkers, running on one machine. A tiny loc
 - After typing "zzz" in "Search messages", the message list shows "No matching messages".
 - After clearing the "Search messages" field, all messages of the selected channel are shown again.
 - After the second tab sends "Lunch tomorrow" while the first tab has "lunch" typed in "Search messages", the first tab shows "Lunch tomorrow" within a few seconds.
+
+## Names the checks rely on
+
+Accessible names the frozen checks use that the text above does not state. Kept by `nosrc names --write`.
+
+- a list named "Messages"
