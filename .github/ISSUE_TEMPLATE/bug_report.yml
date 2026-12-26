@@ -1,0 +1,40 @@
+name: Bug report
+description: nosrc builds, checks, approves or reports something wrong, or crashes.
+labels: [bug, needs-repro]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The fastest way to get it fixed is the smallest `app.md` (or command) that shows it, what you
+        expected, and what nosrc did. A check that passes when the behaviour is broken, or fails when it
+        works, is a bug in nosrc, not in the app.
+  - type: textarea
+    id: spec
+    attributes:
+      label: Minimal app.md or command
+      description: As short as you can make it, or the example under packages/nosrc/examples you used.
+      render: markdown
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What nosrc did
+      description: The output, the failing check (from .nosrc/checks/) and its error, screenshots if any.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, `node --version`, `claude --version`, and the nosrc commit.
+      placeholder: macOS 15.2, Node 22.12.0, Claude Code 2.1.0, commit 15aeaac
+    validations:
+      required: true
