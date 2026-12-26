@@ -1,0 +1,17 @@
+{
+  "app": "tictactoe",
+  "from": "examples/tictactoe build (polls every 700ms)",
+  "reworded": [
+    "After \"Alice\" (X) clicks the top-left square in the first tab, the second tab shows \"X\" in its top-left square within 300 milliseconds, without reloading.",
+    "After \"Bob\" (O) clicks the center square in the second tab, the first tab shows \"O\" in its center square and the status line \"Alice's turn (X)\" within 300 milliseconds."
+  ],
+  "stage2": {
+    "failedBeforeFix": 2,
+    "fixRounds": 1,
+    "passedAfter": "13/13"
+  },
+  "liveUpdates": "the fix round added a text/event-stream endpoint on the server and an EventSource in the page (polling kept as a fallback)",
+  "final": "31/31",
+  "cost": 0.4675,
+  "note": "a network drop stopped the first run in stage 3; a second nosrc build finished it with no model calls ($0.00)"
+}
