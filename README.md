@@ -37,7 +37,9 @@ Read these honestly:
 - **Small sample.** Three builds per prompt and one rebuild each.
 - **Every miss is a missing check, not a failing app.** In all 9 builds, every behaviour that had a
   frozen check passed. Each miss is a vague sentence whose check an independent reviewer rejected
-  twice, so it went unchecked.
+  twice, so it went unchecked. `nosrc approve` now lists those behaviours with the reviewer's reason.
+  Rewording one sentence per app there, done by a scripted author in the benchmark, took all three
+  to 45/45, 43/43 and 42/42.
 - **A plain `claude -p` given the same one-line idea scores 0 on these checks,** although it builds a
   working app. The checks lock visible names (a "Message" field, a list named "Messages"), and an app
   built without `app.md` doesn't use those names. So that comparison shows what `app.md` adds, not
@@ -81,7 +83,8 @@ npx nosrc rebuild habits                              # delete the code, build a
    expected "DECAF" to match a search for "cof".
 3. **Approved, then frozen.** `nosrc approve` serves a page on 127.0.0.1 showing each new check's
    sentence, steps and a screenshot of where it ended. Approved checks go into `.nosrc/checks/` and
-   are committed. Rejected ones are recompiled with your note. From then on the code is rebuilt to
+   are committed. Rejected ones are recompiled with your note. Behaviours that ended up with no check
+   are listed too: reword the sentence (which updates `app.md`) or paste a check you wrote. From then on the code is rebuilt to
    satisfy the checks, never the other way round.
 4. **Spec-complete.** Names the checks depend on that `app.md` doesn't state are written back into
    `app.md`, so a rebuild from `app.md` alone can meet them.
@@ -94,7 +97,9 @@ screenshots.
 
 - Web apps that keep their data in localStorage, or, when the idea needs it, ship a tiny local
   `server.mjs` (plain Node, no packages) so two tabs share data. That case has been measured once:
-  a chat where two tabs see each other's messages reached 38/40, and 40/40 on rebuild. No accounts,
+  a chat where two tabs see each other's messages reached 38/40 (40/40 on rebuild), and a live
+  two-tab tic-tac-toe reached 30/31. Checks see behaviour, not mechanism: the game only switched
+  from polling to server-sent events once a sentence said "within 300 milliseconds". No accounts,
   external services or deployment.
 - A wrong check that gets frozen is worse than none, because the fix loop bends the app to pass it.
   That is why the review and approval steps exist.
