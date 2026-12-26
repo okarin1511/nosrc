@@ -85,6 +85,16 @@ bench/regress.mjs rebuilds an example's last stage and, right after generation, 
 | finance | 6 | 1 | 0 | 1 | 43/43, script removed | $0.41 |
 | recipes | 5 | 4 | 0 | 1 | 42/42, script removed | $0.39 |
 
+## Behaviours with no check, handed to a person
+
+bench/gaps.mjs takes a finished variance build, reads the behaviours left without a check from the approve page, has a scripted author (one model call that sees app.md and the reviewer's reason) reword each sentence through the page, and builds again with --auto.
+
+| app | from | without a check | reworded | after | final | cost |
+|---|---|---|---|---|---|---|
+| chat | chat-run3 | 1 | 1 | 0 | 45/45 | $0.16 |
+| finance | finance-run3 | 1 | 1 | 0 | 43/43 | $0.28 |
+| recipes | recipes-run3 | 1 | 1 | 0 | 42/42 | $0.29 |
+
 ## Approval flow
 
 bench/approve-e2e.mjs on board: a build without --auto stopped with 7 checks pending and 0 frozen; through the approve page 6 were approved and 1 rejected with a note; the next build froze 6, recompiled the rejected one and stopped again; once it was approved the build finished at 7/7. Passed.

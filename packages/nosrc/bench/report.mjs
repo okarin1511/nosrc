@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const dir = join(here, 'results')
 const load = async f => existsSync(join(dir, f)) ? JSON.parse(await readFile(join(dir, f), 'utf8')) : null
-const apps = [...new Set((await readdir(dir)).map(f => f.match(/^(.+)-(build|rebuild|baseline|baseline-spec|baseline-names|regress)\.json$/)?.[1]).filter(Boolean))].sort()
+const apps = [...new Set((await readdir(dir)).map(f => f.match(/^(.+)-(build|rebuild|baseline|baseline-spec|baseline-names|regress|gaps)\.json$/)?.[1]).filter(Boolean))].sort()
 
 const cell = (r, n) => {
   const s = r?.stages.find(x => x.stage === n)
@@ -63,6 +63,13 @@ if (regress.length) {
     'bench/regress.mjs rebuilds an example\'s last stage and, right after generation, adds a script that makes every save a no-op. Only earlier stages\' frozen "after reloading" checks cover that.', '',
     '| app | stage rebuilt | earlier-stage checks broken | left broken | fix rounds | final | cost |', '|---|---|---|---|---|---|---|',
     ...regress.map(r => `| ${r.app} | ${r.stage} | ${r.regressionsCaught} | ${r.regressionsLeft} | ${r.fixRounds} | ${r.passed}/${r.total}${r.sabotageRemoved ? ', script removed' : ''} | $${r.cost.toFixed(2)} |`), '')
+}
+const gaps = (await Promise.all(apps.map(a => load(`${a}-gaps.json`)))).filter(Boolean)
+if (gaps.length) {
+  out.push('## Behaviours with no check, handed to a person', '',
+    'bench/gaps.mjs takes a finished variance build, reads the behaviours left without a check from the approve page, has a scripted author (one model call that sees app.md and the reviewer\'s reason) reword each sentence through the page, and builds again with --auto.', '',
+    '| app | from | without a check | reworded | after | final | cost |', '|---|---|---|---|---|---|---|',
+    ...gaps.map(g => { const r = g.rounds.at(-1); return `| ${g.app} | ${g.from} | ${g.gapsBefore} | ${g.rounds.reduce((n, x) => n + x.rewrites.length, 0)} | ${g.gapsAfter} | ${r ? `${r.passed}/${r.total}` : '–'} | $${(g.personCost + g.buildCost).toFixed(2)} |` }), '')
 }
 const e2e = await load('approve-e2e.json')
 if (e2e) {
