@@ -1,0 +1,24 @@
+{
+  "app": "finance",
+  "from": "finance-run3",
+  "gapsBefore": 1,
+  "rounds": [
+    {
+      "round": 1,
+      "rewrites": [
+        {
+          "before": "Each transaction row has an \"Edit\" button that fills the form with that transaction's values and changes the \"Add\" button to \"Save\".",
+          "why": "no check was compiled for it",
+          "after": "After adding an Expense with the \"Description\" \"Coffee\", \"Amount\" \"4.50\", \"Category\" \"Food\" and \"Date\" \"2026-03-05\", clicking \"Edit\" on the \"Coffee\" row fills the \"Type\" selector with \"Expense\", the \"Description\" field with \"Coffee\", the \"Amount\" field with \"4.50\", the \"Category\" selector with \"Food\" and the \"Date\" field with \"2026-03-05\", and the \"Add\" button changes to a button labelled \"Save\" (with no \"Add\" button visible)."
+        }
+      ],
+      "passed": 43,
+      "total": 43,
+      "gapsAfter": 0,
+      "cost": 0.2624
+    }
+  ],
+  "personCost": 0.019,
+  "buildCost": 0.2624,
+  "gapsAfter": 0
+}

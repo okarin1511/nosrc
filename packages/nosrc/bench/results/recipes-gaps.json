@@ -1,0 +1,24 @@
+{
+  "app": "recipes",
+  "from": "recipes-run3",
+  "gapsBefore": 1,
+  "rounds": [
+    {
+      "round": 1,
+      "rewrites": [
+        {
+          "before": "Clicking a recipe card \"Pancakes\" opens its detail view showing the heading \"Pancakes\", its ingredients and its instructions.",
+          "why": "no check was compiled for it",
+          "after": "On a fresh visit (the three sample recipes only), clicking the \"Pancakes\" card on the \"Recipes\" page opens its detail view, which shows the heading \"Pancakes\", the category \"Breakfast\", the ingredients \"Flour\", \"Milk\", \"Eggs\" and \"Butter\" in the ingredient list, and the instructions text \"Mix the batter and fry until golden on both sides.\"."
+        }
+      ],
+      "passed": 42,
+      "total": 42,
+      "gapsAfter": 0,
+      "cost": 0.2737
+    }
+  ],
+  "personCost": 0.0182,
+  "buildCost": 0.2737,
+  "gapsAfter": 0
+}

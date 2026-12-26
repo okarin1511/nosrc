@@ -1,0 +1,24 @@
+{
+  "app": "chat",
+  "from": "chat-run3",
+  "gapsBefore": 1,
+  "rounds": [
+    {
+      "round": 1,
+      "rewrites": [
+        {
+          "before": "On a fresh visit, the \"Channels\" heading lists \"general\" and \"random\", the \"Current user\" switcher shows \"Alice\", the \"Direct messages\" heading lists \"Bob\" and \"Carol\", and \"general\" is selected with the heading \"general\".",
+          "why": "no check was compiled for it",
+          "after": "On a fresh visit in a new browser session with no saved data (for example, after clearing local storage), the sidebar's \"Channels\" section lists exactly two channels, \"general\" and \"random\"; the \"Current user\" switcher shows \"Alice\" as its selected value; the \"Direct messages\" section lists exactly two people, \"Bob\" and \"Carol\" (and not \"Alice\"); and the \"general\" channel is selected, so the center heading reads exactly \"general\"."
+        }
+      ],
+      "passed": 45,
+      "total": 45,
+      "gapsAfter": 0,
+      "cost": 0.1444
+    }
+  ],
+  "personCost": 0.0191,
+  "buildCost": 0.1444,
+  "gapsAfter": 0
+}
