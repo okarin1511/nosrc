@@ -16,10 +16,12 @@ Reply with only JSON: [{"id": "<id>", "why": "<one sentence>"}], or [] when ever
 // A second, independent reading of freshly compiled checks against their
 // sentences, without the app: the compiler saw the running app and can drift
 // toward it; the reviewer only sees the sentence and the check.
-export async function reviewChecks(specText, checks) {
+// `notes` maps a check id to a person's rejection note on its previous version:
+// what a person asked for is not over-specification.
+export async function reviewChecks(specText, checks, notes = new Map()) {
   if (!checks.length) return { flagged: [], tokens: 0, cost: 0 }
   const r = await claude(`App spec:\n${specText}\n\nChecks to review:\n${
-    checks.map(c => `--- id ${c.id}\nsentence: ${c.text}\n${c.source}`).join('\n')}`, { system: SYSTEM })
+    checks.map(c => `--- id ${c.id}\nsentence: ${c.text}\n${notes.has(c.id) ? `a person rejected the previous check and asked: ${notes.get(c.id)}\n` : ''}${c.source}`).join('\n')}`, { system: SYSTEM })
   const ids = new Set(checks.map(c => c.id))
   try {
     const json = r.text.slice(r.text.indexOf('['), r.text.lastIndexOf(']') + 1)

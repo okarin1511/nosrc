@@ -123,7 +123,7 @@ export async function compileChecks(spec, behaviors, paths, url, { auto = true }
       if (problems.length) { rejected.push({ ...b, why: `uses ${problems.join(', ')}` }); continue }
       drafts.push({ ...b, source })
     }
-    const review = await reviewChecks(spec.text, drafts)
+    const review = await reviewChecks(spec.text, drafts, humanRejected)
     out.tokens += review.tokens
     out.cost += review.cost
     const flagged = new Map(review.flagged.map(f => [f.id, f.why]))
