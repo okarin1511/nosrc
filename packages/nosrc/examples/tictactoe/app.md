@@ -54,3 +54,10 @@ A two-player tic-tac-toe where two browser tabs play each other live on one mach
 - After reloading the page in the middle of a game, the board, the players, whose turn it is and the "Scoreboard" are all still shown as before.
 - After closing every tab and visiting the app again on the same server, the finished game's "Scoreboard" counts are still shown.
 - After reloading the page, the "Playing as" switcher still shows the person chosen before in that tab.
+
+## Names the checks rely on
+
+Accessible names the frozen checks use that the text above does not state. Kept by `nosrc names --write`.
+
+- a grid named "Board"
+- a list named "Scoreboard"

@@ -1,0 +1,103 @@
+{
+  "cmd": "build",
+  "secs": 734,
+  "cost": 2.1511,
+  "tokens": 50739,
+  "passed": 30,
+  "total": 31,
+  "stages": [
+    {
+      "stage": 1,
+      "name": "Stage 1: Core game",
+      "behaviours": 8,
+      "generated": true,
+      "rounds": 0,
+      "checksCompiled": 8,
+      "checksRejected": 0,
+      "checkCost": 0.1827,
+      "regressionsIntroduced": 0,
+      "passed": 8,
+      "cumulativePassed": 8,
+      "cumulative": 8,
+      "regressionsRemaining": 0,
+      "secs": 62,
+      "cost": 0.3211
+    },
+    {
+      "stage": 2,
+      "name": "Stage 2: Live updates between tabs",
+      "behaviours": 5,
+      "generated": true,
+      "rounds": 0,
+      "checksCompiled": 5,
+      "checksRejected": 0,
+      "checkCost": 0.1902,
+      "regressionsIntroduced": 0,
+      "passed": 5,
+      "cumulativePassed": 13,
+      "cumulative": 13,
+      "regressionsRemaining": 0,
+      "secs": 52,
+      "cost": 0.3081
+    },
+    {
+      "stage": 3,
+      "name": "Stage 3: Winning and drawing",
+      "behaviours": 7,
+      "generated": true,
+      "rounds": 0,
+      "checksCompiled": 6,
+      "checksRejected": 1,
+      "checkCost": 0.6003,
+      "regressionsIntroduced": 0,
+      "passed": 6,
+      "cumulativePassed": 19,
+      "cumulative": 20,
+      "regressionsRemaining": 0,
+      "secs": 301,
+      "cost": 0.7408
+    },
+    {
+      "stage": 4,
+      "name": "Stage 4: Reset and rematch",
+      "behaviours": 5,
+      "generated": true,
+      "rounds": 0,
+      "checksCompiled": 5,
+      "checksRejected": 0,
+      "checkCost": 0.2302,
+      "regressionsIntroduced": 0,
+      "passed": 5,
+      "cumulativePassed": 24,
+      "cumulative": 25,
+      "regressionsRemaining": 0,
+      "secs": 144,
+      "cost": 0.3828
+    },
+    {
+      "stage": 5,
+      "name": "Stage 5: Roles and edge cases",
+      "behaviours": 6,
+      "generated": true,
+      "rounds": 0,
+      "checksCompiled": 6,
+      "checksRejected": 0,
+      "checkCost": 0.2342,
+      "regressionsIntroduced": 0,
+      "passed": 6,
+      "cumulativePassed": 30,
+      "cumulative": 31,
+      "regressionsRemaining": 0,
+      "secs": 175,
+      "cost": 0.3982
+    }
+  ],
+  "failing": [
+    {
+      "id": "16ad4f52",
+      "stage": 3,
+      "text": "The three winning squares of a won game are visibly highlighted and the squares of a draw are not.",
+      "error": "no frozen check (it could not be compiled)"
+    }
+  ]
+}
