@@ -49,6 +49,22 @@ Behaviours passing per stage, scored by the same frozen checks. "build" is `nosr
 - build: 2 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.02 of it compiling checks
 - rebuild: 0 fix rounds, 0 earlier-stage regressions caught (0 left at the end)
 
+## tabchat
+
+| stage | build | rebuild | baseline: idea | baseline: app.md | baseline: app.md + names |
+|---|---|---|---|---|---|
+| Stage 1: Core chat | 7/9 | 9/9 | – | – | – |
+| Stage 2: Two tabs | 5/5 | 5/5 | – | – | – |
+| Stage 3: Channels | 8/8 | 8/8 | – | – | – |
+| Stage 4: Unread counts | 5/5 | 5/5 | – | – | – |
+| Stage 5: Editing and deleting messages | 8/8 | 8/8 | – | – | – |
+| Stage 6: Search | 5/5 | 5/5 | – | – | – |
+| **all** | **38/40** | **40/40** | – | – | – |
+| time, cost | 625s, $2.19 | 572s, $0.56 | – | – | – |
+
+- build: 2 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.14 of it compiling checks
+- rebuild: 0 fix rounds, 0 earlier-stage regressions caught (0 left at the end)
+
 ## Variance across fresh builds
 
 Each run starts from the same app.md (without its names section) in an empty directory: new checks, new code. Run 1 is the build in the table above, made before review and exact names existed. Median (min–max).
@@ -89,3 +105,7 @@ bench/approve-e2e.mjs on board: a build without --auto stopped with 7 checks pen
 - Given app.md, the single call scored 3/45, 16/43, 8/42. Most failures were names the checks had copied from nosrc's own build that app.md never states (a list named "Messages") and substring name matches ("Category" also matching "Filter by category"). With the names written into app.md and exact-name checks: 44/45, 30/43, 24/42. So for chat, almost all of nosrc's advantage over one call was the spec plus its names; for finance and recipes the staged check-and-fix loop is still worth 13 and 18 behaviours.
 - Across 9 builds every behaviour that had a frozen check passed. Each miss in runs 2 and 3 is a behaviour with no check at all: the app-blind reviewer rejected its check twice because the sentence is vague ("shows its ingredients" without saying which, "fills the form with that transaction's values"). That is the reviewer doing its job, but the gap should go back to a person: reword the sentence, or approve a check by hand.
 - Cost and time vary about 20% between runs; pass counts barely move.
+
+## An app with its own server (tabchat)
+
+"a team chat with a tiny local server so two browser tabs see each other's messages": `nosrc new` wrote 40 behaviours, 15 of them across two tabs. The builder wrote `server.mjs` (plain Node, no packages), and every check got its own fresh server process with empty data; 14 checks open a second tab with `newPage()`. The build reached 38/40 (625s, $2.19); both misses were checks the reviewer rejected, and every two-tab behaviour passed. Without `server.mjs` the same build passes 4/40 (1 of the 15 two-tab checks). The rebuild from app.md alone, which also froze the 2 missing checks, reached 40/40. A network drop stopped it in stage 4, so it was finished with `nosrc build`, and the time and cost of its stages 1-3 were not recorded. The tabchat row has no baselines.
