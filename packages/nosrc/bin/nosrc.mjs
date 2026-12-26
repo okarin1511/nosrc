@@ -27,7 +27,8 @@ const USAGE = `nosrc — your app is its spec; code is a build artifact.
   nosrc serve [dir]          run the built app (its own server.mjs if it has one, data kept in .nosrc/data)
   nosrc approve [dir]        open a local page to approve or reject checks waiting to be frozen
   nosrc review [dir]         re-read every frozen check against its sentence, without the app, and flag wrong ones
-  nosrc check [dir] [--app <dir>]   run the frozen checks against the build (or against another app's index.html)`
+  nosrc check [dir] [--app <dir>]   run the frozen checks against the build, or another app, with no model calls (CI);
+                                    exits 1 if any behaviour fails or has no check`
 
 async function newApp(idea, dir) {
   if (!idea || !dir) throw new Error('usage: nosrc new "<one-line idea>" <dir>')
@@ -141,17 +142,26 @@ async function main([cmd, dir = '.', ...rest]) {
 
   const server = await serve(paths.build)
   try {
+    // No model calls: just the frozen checks against what is on disk, for CI.
     if (cmd === 'check') {
+      if (!existsSync(join(paths.build, 'index.html'))) throw new Error(`no app to check: ${paths.build} has no index.html (build it, or pass --app <dir>)`)
       const results = await runChecks(spec.behaviors, paths.checks, server, paths.shots)
       for (const s of spec.stages) {
         const rs = results.filter(r => r.stage === s.n)
         say(`\n${s.name}: ${rs.filter(r => r.pass).length}/${rs.length}`)
         for (const r of rs) say(line(r))
       }
-      const passed = results.filter(r => r.pass).length
-      say(`\n${passed}/${results.length} behaviours pass`)
-      await writeFile(paths.report, JSON.stringify({ cmd, app: paths.build, stages: stageSummary(spec, results), passed, total: results.length }, null, 2))
-      if (passed < results.length) process.exitCode = 1
+      const failed = results.filter(r => !r.pass)
+      for (const r of failed) {
+        say(`\n✗ ${r.text}\n  ${(r.error ?? '').replace(/\n/g, '\n  ')}`)
+        // GitHub Actions shows these as annotations on the run.
+        if (process.env.GITHUB_ACTIONS) say(`::error title=nosrc check::${r.text.replace(/[\r\n%]/g, ' ')}`)
+      }
+      const passed = results.length - failed.length
+      say(`\n${passed}/${results.length} behaviours pass · ${((Date.now() - started) / 1000).toFixed(1)}s · no model calls`)
+      await writeFile(paths.report, JSON.stringify({ cmd, stages: stageSummary(spec, results), passed, total: results.length,
+        failing: failed.map(r => ({ id: r.id, stage: r.stage, text: r.text, error: r.error })) }, null, 2))
+      if (failed.length) process.exitCode = 1
       return
     }
 
