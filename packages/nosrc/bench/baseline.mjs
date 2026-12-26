@@ -3,8 +3,9 @@
 // one-line idea in an empty directory (plus the target, so the result can be
 // served the same way), then the example's frozen checks run against it.
 //
-//   node bench/baseline.mjs <example dir> "<one-line idea>" [--spec] [--as <kind>] [--rescore]
+//   node bench/baseline.mjs <example dir> "<one-line idea>" [--spec] [--no-names] [--as <kind>] [--rescore]
 //
+// --no-names gives the call app.md without its "## Names the checks rely on" section.
 // --as <kind> names the result (e.g. baseline-names when app.md has its names section).
 // --rescore skips the model call and re-runs the checks against the app
 // already in bench/out, keeping the recorded time and cost.
@@ -16,6 +17,7 @@ import { join, resolve, basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { claude } from '../lib/claude.mjs'
 import { readSpec } from '../lib/spec.mjs'
+import { withNames } from '../lib/names.mjs'
 import { runChecks } from '../lib/checks.mjs'
 import { serve } from '../lib/serve.mjs'
 
@@ -36,7 +38,8 @@ if (!rescore) {
 }
 
 const spec = await readSpec(join(root, 'app.md'))
-const prompt = `${withSpec ? `Build this app:\n\n${spec.text}` : idea}
+const specText = flags.includes('--no-names') ? withNames(spec.text, []) : spec.text
+const prompt = `${withSpec ? `Build this app:\n\n${specText}` : idea}
 
 Build it as a static web app in the current directory: index.html as the entry point, plain HTML, CSS and JavaScript, no build step, no package installs, no network or CDNs.`
 const t0 = Date.now()
