@@ -65,6 +65,21 @@ Behaviours passing per stage, scored by the same frozen checks. "build" is `nosr
 - build: 2 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.14 of it compiling checks
 - rebuild: 0 fix rounds, 0 earlier-stage regressions caught (0 left at the end)
 
+## tictactoe
+
+| stage | build | rebuild | baseline: idea | baseline: app.md | baseline: app.md + names |
+|---|---|---|---|---|---|
+| Stage 1: Core game | 8/8 | 8/8 | – | – | – |
+| Stage 2: Live updates between tabs | 5/5 | 5/5 | – | – | – |
+| Stage 3: Winning and drawing | 6/7 | 6/7 | – | – | – |
+| Stage 4: Reset and rematch | 5/5 | 5/5 | – | – | – |
+| Stage 5: Roles and edge cases | 6/6 | 6/6 | – | – | – |
+| **all** | **30/31** | **30/31** | – | – | – |
+| time, cost | 734s, $2.15 | 1182s, $1.04 | – | – | – |
+
+- build: 0 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.44 of it compiling checks
+- rebuild: 0 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $0.23 of it compiling checks
+
 ## Variance across fresh builds
 
 Each run starts from the same app.md (without its names section) in an empty directory: new checks, new code. Run 1 is the build in the table above, made before review and exact names existed. Median (min–max).
@@ -119,3 +134,9 @@ bench/approve-e2e.mjs on board: a build without --auto stopped with 7 checks pen
 ## An app with its own server (tabchat)
 
 "a team chat with a tiny local server so two browser tabs see each other's messages": `nosrc new` wrote 40 behaviours, 15 of them across two tabs. (Commit fdc59ea says 14; the correct count is 15, behaviours whose sentence mentions a tab.) The builder wrote `server.mjs` (plain Node, no packages), and every check got its own fresh server process with empty data; 14 checks open a second tab with `newPage()`. The build reached 38/40 (625s, $2.19); both misses were checks the reviewer rejected, and every two-tab behaviour passed. Without `server.mjs` the same build passes 4/40 (1 of the 15 two-tab checks). The rebuild from app.md alone, which also froze the 2 missing checks, reached 40/40. A network drop stopped it in stage 4, so it was finished with `nosrc build`, and the time and cost of its stages 1-3 were not recorded. The tabchat row has no baselines.
+
+## Live updates (tictactoe)
+
+"a two-player tic-tac-toe where two browser tabs play each other live, the server pushing each move with server-sent events": 31 behaviours, 17 across two tabs, and 25 checks open a second tab. The build reached 30/31 (734s, $2.15) and the rebuild 30/31 ($1.04). The miss has no check: "visibly highlighted" winning squares, where the check compiler compared a background colour the spec never states and the reviewer rejected it.
+
+Both builds polled the server (every 1000ms, then 700ms) even though the spec says the server pushes. No check could tell, because the sentences said "within a few seconds" and black-box checks only see what happens and when. Rewording the two move behaviours to "within 300 milliseconds" made both fail against the polling build. One fix round then added a server-sent events endpoint and an EventSource in the page, and the build passed 31/31 ($0.47; bench/results/tictactoe-live.json). If an app needs push, the spec has to state a latency a person can observe, not name the mechanism.
