@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Board</title>
+<style>
+:root{color-scheme:dark;--bg:#12141a;--panel:#1b1e27;--card:#262a36;--line:#323747;--text:#e4e7ef;--mute:#8b92a6;--acc:#7aa2f7}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#1a1e2b,var(--bg) 60%);color:var(--text);font:15px/1.4 ui-sans-serif,system-ui,sans-serif;min-height:100vh;padding:32px 20px}
+main{max-width:1000px;margin:0 auto}
+h1{font-size:22px;font-weight:600;letter-spacing:.02em;margin:0 0 16px}
+form{margin-bottom:24px}
+input{width:100%;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit}
+input:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+label{display:block;color:var(--mute);font-size:13px;margin-bottom:6px}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:700px){.board{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;min-height:200px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 12px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+li p{margin:0 0 8px;word-break:break-word}
+.row{display:flex;gap:8px}
+button{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--acc);color:var(--acc)}
+button.del:hover{border-color:#f7768e;color:#f7768e}
+</style>
+</head>
+<body>
+<main>
+<h1>Pocket Board</h1>
+<form id="f"><label for="new">New card</label><input id="new" name="new" autocomplete="off" placeholder="What needs doing?"></form>
+<div class="board" id="board"></div>
+</main>
+<script>
+const COLS=["To do","Doing","Done"];
+let cards=[];
+try{cards=JSON.parse(localStorage.getItem("pocket-board")||"[]")}catch(e){cards=[]}
+const save=()=>{try{localStorage.setItem("pocket-board",JSON.stringify(cards))}catch(e){}};
+const board=document.getElementById("board");
+function render(){
+  board.innerHTML="";
+  COLS.forEach((name,ci)=>{
+    const s=document.createElement("section");
+    s.setAttribute("aria-label",name);
+    const items=cards.filter(c=>c.col===ci);
+    const h=document.createElement("h2");
+    h.textContent=`${name} (${items.length})`;
+    s.appendChild(h);
+    const ul=document.createElement("ul");
+    items.forEach(c=>{
+      const li=document.createElement("li");
+      const p=document.createElement("p");p.textContent=c.text;li.appendChild(p);
+      const r=document.createElement("div");r.className="row";
+      if(ci<2){const b=document.createElement("button");b.type="button";b.textContent="Move right";
+        b.onclick=()=>{c.col++;save();render()};r.appendChild(b)}
+      const d=document.createElement("button");d.type="button";d.className="del";d.textContent="Delete";
+      d.onclick=()=>{cards=cards.filter(x=>x!==c);save();render()};r.appendChild(d);
+      li.appendChild(r);ul.appendChild(li);
+    });
+    s.appendChild(ul);board.appendChild(s);
+  });
+}
+document.getElementById("f").addEventListener("submit",e=>{
+  e.preventDefault();
+  const i=document.getElementById("new");
+  const t=i.value.trim();
+  if(!t)return;
+  cards.push({text:t,col:0});
+  i.value="";save();render();
+});
+render();
+</script>
+</body>
+</html>

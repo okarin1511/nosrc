@@ -16,3 +16,4 @@ jobs:
       - run: make setup
       - run: npx playwright install --with-deps chromium
       - run: make check
+      - run: make check-board
