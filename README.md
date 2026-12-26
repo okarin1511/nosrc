@@ -69,7 +69,9 @@ npx nosrc build habits                                # freezes what you approve
 npx nosrc rebuild habits                              # delete the code, build again from app.md alone
 ```
 
-`nosrc build --auto` freezes checks without asking you (the benchmarks use it). The app ends up in
+`nosrc build --auto` freezes checks without asking you (the benchmarks use it). `nosrc check` reruns
+every frozen check with no model calls, which is fast enough for CI; there is a GitHub Actions example
+in [packages/nosrc/README.md](packages/nosrc/README.md#check-in-ci). The app ends up in
 `habits/.nosrc/build/index.html`.
 
 ## How the frozen checks work
@@ -86,7 +88,9 @@ npx nosrc rebuild habits                              # delete the code, build a
    are committed. Rejected ones are recompiled with your note. Behaviours that ended up with no check
    are listed too: reword the sentence (which updates `app.md`) or paste a check you wrote. From then on the code is rebuilt to
    satisfy the checks, never the other way round.
-4. **Spec-complete.** Names the checks depend on that `app.md` doesn't state are written back into
+4. **The author's words win.** Text in double quotes in `app.md` is decided by the author, so when
+   the app shows something else, the app changes, not the check.
+5. **Spec-complete.** Names the checks depend on that `app.md` doesn't state are written back into
    `app.md`, so a rebuild from `app.md` alone can meet them.
 
 Builds go stage by stage (`### Stage N` headings under `## Behaviors`). Every earlier stage's checks

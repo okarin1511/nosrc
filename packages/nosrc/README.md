@@ -47,6 +47,40 @@ names a person would use. `### ` headings split the behaviours into stages built
 headings the whole list is one stage. A behaviour's check is keyed by the hash of its sentence, so
 editing a sentence gives it a new check.
 
+Text in double quotes is decided by the author: labels, headings, messages and sample data. The
+check asserts it, the reviewer never rejects a check for asserting it, and when the app shows
+something else, a fix round changes the app. So if a behaviour is vague ("shows its ingredients"),
+quote what you want ("shows the ingredients "Buckwheat flour" and "Oat milk""). In
+`bench/author-text.mjs` that change made the app swap its sample data in one fix round.
+
+A behaviour with a time bound in milliseconds ("within 300 milliseconds") has its check run three
+times, and it must pass every time, so a slower mechanism can't pass by luck.
+
+## Check in CI
+
+`nosrc check` runs every frozen check against what is on disk: no model calls, no Claude account,
+a few seconds (31 checks in 5s). It exits 1 if any behaviour fails or has no check, and under
+GitHub Actions it adds an annotation per failure. The build is gitignored by default, so in CI
+either commit `.nosrc/build/` (remove it from `.gitignore`) or point `--app` at the directory you
+deploy.
+
+```yaml
+# .github/workflows/behaviours.yml
+name: behaviours
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save nosrc        # until nosrc is on npm: clone okarin1511/nosrc and use its bin/nosrc.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: npx nosrc check my-app             # or: npx nosrc check my-app --app dist
+```
+
 ## What a build does
 
 For each stage:
