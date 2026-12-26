@@ -1,75 +1,104 @@
 # nosrc
 
-**Your app is its spec. Code is a build artifact, like machine code.**
+**Your app is its spec. Code is a build artifact.**
 
-You write `app.md`: what the app is, plus a list of behaviours a person would check by using it.
-`nosrc build` compiles it into a working app and keeps fixing it until every behaviour passes in a
-real browser. Nobody reads the generated code. Delete it whenever you like.
+You write `app.md`: what the app is, plus behaviours a person would check by using it. nosrc turns
+each behaviour into a frozen, black-box browser check, then has Claude Code build the app and fix it
+until every check passes. You never need to read the generated code, and you can delete it whenever
+you like. Results, the pitch and caveats are in the [repository README](../../README.md) and
+[bench/RESULTS.md](bench/RESULTS.md).
 
-```
-$ nosrc rebuild examples/board        # rm -rf the code, regenerate from app.md alone
-compiling 7 behaviours into an app…
+Requires Node 22+, Claude Code logged in (`claude -p` must work), and `npx playwright install chromium`.
+`NOSRC_MODEL` picks the model (default `sonnet`). Every command that builds spends from your Claude account.
 
-round 1: 7/7 behaviours pass
-  ✓ The page shows three columns titled "To do", "Doing" and "Done"
-  ✓ Typing "Write launch post" into the "New card" field and pressing Enter adds a card with that text to "To do"
-  ✓ Each card has a "Move right" button that moves it to the next column; a card in "Done" has no "Move right" button
-  …
-16s · 2,138 output tokens · $0.11
-```
-
-## Why this works when "the LLM is the compiler" usually doesn't
-
-An LLM is not deterministic, so the same spec never produces the same code. Compilers are trusted
-because they preserve **behaviour**, not because their output is identical. So nosrc locks behaviour, not code:
-
-1. Each behaviour is compiled **black-box** into a browser check, from the sentence and what the running
-   app shows, never from the source. The check can't be bent to fit the code.
-2. Checks are **frozen** once written (`.nosrc/checks/`, committed). They're the contract. The code is
-   rebuilt to satisfy them, never the other way round.
-3. The generated code (`.nosrc/build/`) is gitignored. Rebuilding from scratch is the test that the spec
-   is complete.
-
-## Broad prompts
+## Commands
 
 ```
-nosrc new "build an open-source team chat app like Slack" examples/chat   # app.md: pages, data, 45 behaviours in 6 stages
-nosrc build examples/chat      # stage by stage; stops when a stage's new checks need approval
-nosrc approve examples/chat    # a local page: screenshot, sentence and steps per new check; approve or reject
-nosrc build examples/chat      # freezes approved checks, recompiles rejected ones with your note, carries on
-nosrc build examples/chat --auto   # freeze checks unreviewed (what the benchmarks do)
-nosrc rebuild examples/chat    # delete the code, build again from app.md alone
-nosrc review examples/chat     # an app-blind second reading of every frozen check
-nosrc names examples/chat      # names the checks rely on that app.md does not state
+nosrc new "<idea>" <dir>         write dir/app.md from a one-line idea: pages, data, 30-50 behaviours in stages
+nosrc build [dir] [--auto]       build stage by stage; stops when a stage's new checks need approval, unless --auto
+nosrc approve [dir]              a page on 127.0.0.1: approve or reject each new check (screenshot, sentence, steps)
+nosrc rebuild [dir]              delete the generated code, build again from app.md alone (checks stay frozen)
+nosrc check [dir] [--app <dir>]  run the frozen checks against the build, or against any other index.html app
+nosrc review [dir]               an app-blind reviewer re-reads every frozen check against its sentence
+nosrc names [dir] [--write]      names the checks rely on that app.md doesn't state; --write adds them to app.md
 ```
 
-Behaviours under `### Stage N: ...` headings are built in order. Each stage's checks are compiled by an
-agent that can only run `probe.mjs` (drive the app in a browser, print its accessibility tree), then
-reviewed against their sentence without the app, then shown to you for approval (`nosrc approve` serves a
-page on 127.0.0.1; verdicts go to `.nosrc/checks/approvals.json`), and only then frozen. A frozen check is
-the contract, so a wrong one is worse than none: the fix loop will bend the app to pass it. A fix round edits the code in place and
-gets the failing checks, their errors and screenshots. Names the checks rely on are written back into
-app.md under "## Names the checks rely on". Results on three broad prompts, a seeded-regression proof (`bench/regress.mjs`) and the approval flow
-(`bench/approve-e2e.mjs`): [bench/RESULTS.md](bench/RESULTS.md).
+## app.md
 
-## Layout
+```markdown
+# Pocket Board
+
+A one-page kanban board for one person. The board survives a reload.
+
+## Behaviors
+
+### Stage 1: Core
+- The page shows three columns titled "To do", "Doing" and "Done"
+- Typing "Write launch post" into the "New card" field and pressing Enter adds a card with that text to "To do"
+
+### Stage 2: Moving cards
+- Each card has a "Move right" button that moves it to the next column
+```
+
+Everything above `## Behaviors` is free text the builder reads. Each bullet is one behaviour. It is
+checked from a fresh visit with empty storage, so it must state its own setup and quote the visible
+names a person would use. `### ` headings split the behaviours into stages built in order; without
+headings the whole list is one stage. A behaviour's check is keyed by the hash of its sentence, so
+editing a sentence gives it a new check.
+
+## What a build does
+
+For each stage:
+
+1. **Generate or extend.** Claude Code writes or extends the app in `.nosrc/build/`, given app.md and the
+   frozen checks so far. A stage that already passed and hasn't changed is skipped.
+2. **Compile checks, black-box.** An agent writes one Playwright check per new behaviour. It may only
+   run `node probe.mjs <file>`, which drives the running app in a fresh browser and prints the
+   accessibility tree where the check ended. It never sees the source. A lint rejects CSS/XPath,
+   test ids, `page.evaluate`, storage access and imports.
+3. **Review.** A second agent, without the app, rejects checks that assert something their sentence
+   doesn't say. Rejected checks get one retry; a check rejected twice leaves its behaviour unchecked,
+   and the build reports it.
+4. **Approve.** Without `--auto`, new checks wait in `.nosrc/pending/` with a screenshot and the build
+   stops. `nosrc approve` records your verdicts in `.nosrc/checks/approvals.json`. The next build
+   freezes approved checks and recompiles rejected ones with your note.
+5. **Run and fix.** Every check from stage 1 to this stage runs. Failures (with errors and screenshots)
+   go to a fix round that edits the code in place, up to 3 rounds (`NOSRC_FIX_ROUNDS`). Breaking an
+   earlier stage counts as a regression and is reported.
+6. **Names.** Accessible names the checks rely on that app.md doesn't state are appended under
+   `## Names the checks rely on`, so app.md alone stays the whole contract.
+
+## Files
 
 ```
-app.md              the only source file
-.nosrc/checks/      frozen behaviour checks (commit these)
-.nosrc/build/       generated app (disposable)
-.nosrc/shots/       a screenshot per behaviour from the last run
+app.md                     the only source file
+.nosrc/checks/*.mjs        frozen checks (commit these)
+.nosrc/checks/approvals.json   your verdicts (commit this)
+.nosrc/state.json          which stages are built and passing (commit this)
+.nosrc/build/              generated app (gitignored, disposable)
+.nosrc/pending/            checks waiting for approval, with screenshots
+.nosrc/shots/              a screenshot per behaviour from the last run
+.nosrc/report.json         per-stage numbers from the last build
 ```
 
-## Run
+## Examples
 
-Needs Node 22+ and Claude Code signed in (`claude`). `NOSRC_MODEL` picks the model (default `sonnet`).
+`examples/board` (7 behaviours, hand-written), plus three written by `nosrc new` from one line each:
+`examples/chat`, `examples/finance` and `examples/recipes`. Their checks are committed and their code
+is not. `npx nosrc rebuild examples/chat` regenerates the chat app from its app.md.
+
+## Benchmarks
 
 ```sh
-npm install
-node bin/nosrc.mjs build examples/board
-node bin/nosrc.mjs rebuild examples/board
-node bin/nosrc.mjs check examples/board
+node bench/baseline.mjs examples/chat "<idea>" [--spec]   # one plain claude -p, scored on the frozen checks
+node bench/variance.mjs examples/chat 2                   # a fresh build in an empty directory
+node bench/regress.mjs examples/chat                      # seed a regression in the last stage; is it caught and repaired?
+node bench/approve-e2e.mjs                                # the approval flow end to end on examples/board
+node bench/report.mjs                                     # bench/results/*.json -> bench/RESULTS.md
 ```
 
-Early prototype: static web apps only (localStorage), every number from one run.
+## Limits
+
+Static web apps only (HTML, CSS and JavaScript, state in localStorage), one browser, no backend.
+Builds are not deterministic; the frozen checks are what stays fixed. A wrong frozen check forces a
+wrong app, which is why review and approval exist.
