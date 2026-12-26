@@ -1,0 +1,29 @@
+{
+  "example": "board",
+  "rejectedId": "6e021ab5",
+  "steps": [
+    {
+      "exit": 2,
+      "pending": 7,
+      "frozen": 0
+    },
+    {
+      "cards": 7,
+      "exit": 2,
+      "compiled": true,
+      "frozen": 6,
+      "pendingAgain": [
+        "6e021ab5"
+      ],
+      "recompiledRejected": true
+    },
+    {
+      "exit": 0,
+      "frozen": 7,
+      "pending": 0,
+      "result": "7/7",
+      "verdicts": 7
+    }
+  ],
+  "ok": true
+}
