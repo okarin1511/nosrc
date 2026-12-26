@@ -34,7 +34,10 @@ because they preserve **behaviour**, not because their output is identical. So n
 
 ```
 nosrc new "build an open-source team chat app like Slack" examples/chat   # app.md: pages, data, 45 behaviours in 6 stages
-nosrc build examples/chat      # stage by stage; every earlier stage's checks keep running
+nosrc build examples/chat      # stage by stage; stops when a stage's new checks need approval
+nosrc approve examples/chat    # a local page: screenshot, sentence and steps per new check; approve or reject
+nosrc build examples/chat      # freezes approved checks, recompiles rejected ones with your note, carries on
+nosrc build examples/chat --auto   # freeze checks unreviewed (what the benchmarks do)
 nosrc rebuild examples/chat    # delete the code, build again from app.md alone
 nosrc review examples/chat     # an app-blind second reading of every frozen check
 nosrc names examples/chat      # names the checks rely on that app.md does not state
@@ -42,9 +45,12 @@ nosrc names examples/chat      # names the checks rely on that app.md does not s
 
 Behaviours under `### Stage N: ...` headings are built in order. Each stage's checks are compiled by an
 agent that can only run `probe.mjs` (drive the app in a browser, print its accessibility tree), then
-reviewed against their sentence without the app, then frozen. A fix round edits the code in place and
+reviewed against their sentence without the app, then shown to you for approval (`nosrc approve` serves a
+page on 127.0.0.1; verdicts go to `.nosrc/checks/approvals.json`), and only then frozen. A frozen check is
+the contract, so a wrong one is worse than none: the fix loop will bend the app to pass it. A fix round edits the code in place and
 gets the failing checks, their errors and screenshots. Names the checks rely on are written back into
-app.md under "## Names the checks rely on". Results on three broad prompts: [bench/RESULTS.md](bench/RESULTS.md).
+app.md under "## Names the checks rely on". Results on three broad prompts, a seeded-regression proof (`bench/regress.mjs`) and the approval flow
+(`bench/approve-e2e.mjs`): [bench/RESULTS.md](bench/RESULTS.md).
 
 ## Layout
 
