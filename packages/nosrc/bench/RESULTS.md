@@ -49,6 +49,16 @@ Behaviours passing per stage, scored by the same frozen checks. "build" is `nosr
 - build: 2 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.02 of it compiling checks
 - rebuild: 0 fix rounds, 0 earlier-stage regressions caught (0 left at the end)
 
+## Variance across fresh builds
+
+Each run starts from the same app.md (without its names section) in an empty directory: new checks, new code. Run 1 is the build in the table above, made before review and exact names existed. Median (min–max).
+
+| app | runs | passing per run | passing | time | cost | fix rounds |
+|---|---|---|---|---|---|---|
+| chat | 3 | 44/45, 44/45, 44/45 | 98% (98%–98%) | 490s (411s–650s) | $2.83 ($2.19–$2.96) | 2 (1–2) |
+| finance | 3 | 43/43, 42/43, 42/43 | 98% (98%–100%) | 522s (439s–536s) | $2.74 ($2.67–$2.75) | 0 (0–4) |
+| recipes | 3 | 42/42, 41/42, 41/42 | 98% (98%–100%) | 403s (394s–451s) | $2.23 ($2.06–$2.62) | 1 (0–2) |
+
 ## Regression proof
 
 bench/regress.mjs rebuilds an example's last stage and, right after generation, adds a script that makes every save a no-op. Only earlier stages' frozen "after reloading" checks cover that.
@@ -68,8 +78,8 @@ bench/approve-e2e.mjs on board: a build without --auto stopped with 7 checks pen
 - Per-stage cells are the state at the end of that stage. Finance stage 4 shows 6/7 in build and rebuild because its search check was wrong (it expected "DECAF" to match "cof"); the fix loop spent 3 rounds on it each time and the app was bent to pass it in stage 5. `nosrc review` found it afterwards; it was recompiled correctly and the app passes 43/43 against the corrected check.
 - The chat build's 45th check was rejected by the black-box lint (it used CSS `option:checked`) and never retried; the retry added afterwards compiled it during the rebuild.
 - Rebuild times are inflated: the three rebuilds and a build ran at the same time. Cost is not affected.
-- Baselines are scored with the checks as they are now (exact names), except chat and finance "baseline: app.md", scored before that change and not re-run (their app directories were reused for the names runs).
-- No earlier-stage regression happened in any run, so regression detection is wired up but unproven here.
+- All baselines are scored with exact-name checks. "baseline: app.md" for chat and finance was re-run for that.
+- No build regressed an earlier stage on its own, so bench/regress.mjs seeds one (see Regression proof): it was caught and repaired every time.
 - Blank page against the chat checks: 0/45. Chat checks run 3 more times against the build: 45/45 each time.
 
 ## What the numbers say
@@ -77,3 +87,5 @@ bench/approve-e2e.mjs on board: a build without --auto stopped with 7 checks pen
 - `nosrc build` from a one-line idea reached 44/45, 43/43 and 42/42 behaviours for about $2-3 and 6-9 minutes, and a rebuild from app.md alone matched it for $1-1.7.
 - A single `claude -p` from the idea scores 0 on every app. That is not "it built nothing": it built a working chat app, with its own names. The frozen checks are a contract on names as well as behaviour, so an app built without app.md cannot be compared on them.
 - Given app.md, the single call scored 4/45, 13/43, 8/42. Most failures were names the checks had copied from nosrc's own build that app.md never states (a list named "Messages") and substring name matches ("Category" also matching "Filter by category"). With the names written into app.md and exact-name checks: 44/45, 30/43, 24/42. So for chat, almost all of nosrc's advantage over one call was the spec plus its names; for finance and recipes the staged check-and-fix loop is still worth 13 and 18 behaviours.
+- Across 9 builds every behaviour that had a frozen check passed. Each miss in runs 2 and 3 is a behaviour with no check at all: the app-blind reviewer rejected its check twice because the sentence is vague ("shows its ingredients" without saying which, "fills the form with that transaction's values"). That is the reviewer doing its job, but the gap should go back to a person: reword the sentence, or approve a check by hand.
+- Cost and time vary about 20% between runs; pass counts barely move.
