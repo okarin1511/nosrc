@@ -1,0 +1,13 @@
+{
+  "app": "chat",
+  "stage": 6,
+  "seeded": "sync.js makes localStorage.setItem a no-op",
+  "regressionsCaught": 5,
+  "regressionsLeft": 0,
+  "fixRounds": 1,
+  "passed": 45,
+  "total": 45,
+  "sabotageRemoved": true,
+  "secs": 53,
+  "cost": 0.363
+}
