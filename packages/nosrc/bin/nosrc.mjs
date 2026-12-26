@@ -158,75 +158,83 @@ async function main([cmd, dir = '.', ...rest]) {
     const preamble = spec.text.slice(0, Math.max(0, spec.text.search(/^## Behaviors\s*$/m)))
     const report = []
     let results = []
-    for (const stage of spec.stages) {
-      const t0 = Date.now(), c0 = spent.cost
-      const upto = spec.behaviors.filter(b => b.stage <= stage.n)
-      const key = hash(preamble + upto.map(b => b.id).join())
-      const built = existsSync(join(paths.build, 'index.html'))
-      const known = state.stages[stage.n]
-      const row = { stage: stage.n, name: stage.name, behaviours: stage.behaviors.length, generated: false, rounds: 0 }
-      say(`\n== ${stage.name} (${stage.behaviors.length} behaviours, ${upto.length} checked) ==`)
+    try {
+      for (const stage of spec.stages) {
+        const t0 = Date.now(), c0 = spent.cost
+        const upto = spec.behaviors.filter(b => b.stage <= stage.n)
+        const key = hash(preamble + upto.map(b => b.id).join())
+        const built = existsSync(join(paths.build, 'index.html'))
+        const known = state.stages[stage.n]
+        const row = { stage: stage.n, name: stage.name, behaviours: stage.behaviors.length, generated: false, rounds: 0 }
+        say(`\n== ${stage.name} (${stage.behaviors.length} behaviours, ${upto.length} checked) ==`)
 
-      const frozen = async () => readChecks(upto.filter(b => existsSync(join(paths.checks, `${b.id}.mjs`))), paths.checks)
-      const context = { dir: paths.build, stage, probe, checksDir: paths.checks, shots: paths.shots }
-      if (!(built && known?.key === key && (known.passed || known.awaiting))) {
-        say(built ? 'extending the app…' : 'generating the app…')
-        add(await generate(spec, { ...context, fresh: !built, checks: await frozen() }))
-        row.generated = true
-        // Bench hook: a module that edits the fresh build (bench/regress.mjs seeds a regression with it).
-        if (process.env.NOSRC_AFTER_GENERATE) {
-          await (await import(resolve(process.env.NOSRC_AFTER_GENERATE))).default({ dir: paths.build, stage: stage.n })
+        const frozen = async () => readChecks(upto.filter(b => existsSync(join(paths.checks, `${b.id}.mjs`))), paths.checks)
+        const context = { dir: paths.build, stage, probe, checksDir: paths.checks, shots: paths.shots }
+        if (!(built && known?.key === key && (known.passed || known.awaiting))) {
+          say(built ? 'extending the app…' : 'generating the app…')
+          add(await generate(spec, { ...context, fresh: !built, checks: await frozen() }))
+          row.generated = true
+          // Bench hook: a module that edits the fresh build (bench/regress.mjs seeds a regression with it).
+          if (process.env.NOSRC_AFTER_GENERATE) {
+            await (await import(resolve(process.env.NOSRC_AFTER_GENERATE))).default({ dir: paths.build, stage: stage.n })
+          }
         }
-      }
-      const c = add(await compileChecks(spec, stage.behaviors, paths, server, { auto }))
-      if (c.compiled) say(`${auto ? 'froze' : 'compiled'} ${c.compiled} new check${c.compiled > 1 ? 's' : ''} ($${c.cost.toFixed(2)})`)
-      for (const r of c.rejected) say(`  ! no check for "${r.text}": ${r.why}`)
-      // Names the new checks took from this build go into app.md, so a rebuild (or any other
-      // builder) from app.md alone can meet them.
-      const hidden = hiddenNames(spec.text, await frozen())
-      if (hidden.length) {
-        spec.text = withNames(spec.text, hidden)
-        await writeFile(paths.spec, spec.text)
-        say(`app.md now states ${hidden.length} name${hidden.length > 1 ? 's' : ''} the checks rely on`)
-      }
-      // Without --auto, new checks are frozen only once a person approves them.
-      if (c.pending) {
-        state.stages[stage.n] = { key, passed: false, awaiting: true }
-        await writeFile(paths.state, JSON.stringify(state, null, 2))
-        say(`\n${c.pending} new check${c.pending > 1 ? 's' : ''} for "${stage.name}" wait for approval: run \`nosrc approve ${dir}\`, then build again (or build with --auto to freeze checks unreviewed).`)
-        process.exitCode = 2
-        return
-      }
-      row.checksCompiled = c.compiled
-      row.checksRejected = c.rejected.length
-      row.checkCost = +c.cost.toFixed(4)
+        const c = add(await compileChecks(spec, stage.behaviors, paths, server, { auto }))
+        if (c.compiled) say(`${auto ? 'froze' : 'compiled'} ${c.compiled} new check${c.compiled > 1 ? 's' : ''} ($${c.cost.toFixed(2)})`)
+        for (const r of c.rejected) say(`  ! no check for "${r.text}": ${r.why}`)
+        // Names the new checks took from this build go into app.md, so a rebuild (or any other
+        // builder) from app.md alone can meet them.
+        const hidden = hiddenNames(spec.text, await frozen())
+        if (hidden.length) {
+          spec.text = withNames(spec.text, hidden)
+          await writeFile(paths.spec, spec.text)
+          say(`app.md now states ${hidden.length} name${hidden.length > 1 ? 's' : ''} the checks rely on`)
+        }
+        // Without --auto, new checks are frozen only once a person approves them.
+        if (c.pending) {
+          state.stages[stage.n] = { key, passed: false, awaiting: true }
+          await writeFile(paths.state, JSON.stringify(state, null, 2))
+          say(`\n${c.pending} new check${c.pending > 1 ? 's' : ''} for "${stage.name}" wait for approval: run \`nosrc approve ${dir}\`, then build again (or build with --auto to freeze checks unreviewed).`)
+          process.exitCode = 2
+          return
+        }
+        row.checksCompiled = c.compiled
+        row.checksRejected = c.rejected.length
+        row.checkCost = +c.cost.toFixed(4)
 
-      const before = new Set(results.filter(r => r.pass).map(r => r.id))
-      for (let round = 0; ; round++) {
-        results = await runChecks(upto, paths.checks, server, paths.shots)
-        const failed = results.filter(r => !r.pass)
-        const regressed = failed.filter(r => before.has(r.id))
-        if (round === 0) row.regressionsIntroduced = regressed.length
-        say(`round ${round + 1}: ${upto.length - failed.length}/${upto.length} pass${regressed.length ? ` (${regressed.length} earlier-stage regressions)` : ''}`)
-        for (const r of failed) say(line(r))
-        const fixable = failed.filter(r => !r.nocheck)
-        if (!fixable.length || round === FIX_ROUNDS) break
-        say('fixing…')
-        add(await generate(spec, { ...context, checks: await frozen(), failures: fixable }))
-        row.rounds++
+        const before = new Set(results.filter(r => r.pass).map(r => r.id))
+        for (let round = 0; ; round++) {
+          results = await runChecks(upto, paths.checks, server, paths.shots)
+          const failed = results.filter(r => !r.pass)
+          const regressed = failed.filter(r => before.has(r.id))
+          if (round === 0) row.regressionsIntroduced = regressed.length
+          say(`round ${round + 1}: ${upto.length - failed.length}/${upto.length} pass${regressed.length ? ` (${regressed.length} earlier-stage regressions)` : ''}`)
+          for (const r of failed) say(line(r))
+          const fixable = failed.filter(r => !r.nocheck)
+          if (!fixable.length || round === FIX_ROUNDS) break
+          say('fixing…')
+          add(await generate(spec, { ...context, checks: await frozen(), failures: fixable }))
+          row.rounds++
+        }
+        const mine = results.filter(r => r.stage === stage.n)
+        Object.assign(row, {
+          passed: mine.filter(r => r.pass).length,
+          cumulativePassed: results.filter(r => r.pass).length,
+          cumulative: upto.length,
+          regressionsRemaining: results.filter(r => !r.pass && before.has(r.id)).length,
+          secs: Math.round((Date.now() - t0) / 1000),
+          cost: +(spent.cost - c0).toFixed(4),
+        })
+        report.push(row)
+        state.stages[stage.n] = { key, passed: results.every(r => r.pass) }
+        await writeFile(paths.state, JSON.stringify(state, null, 2))
       }
-      const mine = results.filter(r => r.stage === stage.n)
-      Object.assign(row, {
-        passed: mine.filter(r => r.pass).length,
-        cumulativePassed: results.filter(r => r.pass).length,
-        cumulative: upto.length,
-        regressionsRemaining: results.filter(r => !r.pass && before.has(r.id)).length,
-        secs: Math.round((Date.now() - t0) / 1000),
-        cost: +(spent.cost - c0).toFixed(4),
-      })
-      report.push(row)
-      state.stages[stage.n] = { key, passed: results.every(r => r.pass) }
-      await writeFile(paths.state, JSON.stringify(state, null, 2))
+    } catch (e) {
+      // A build stopped by an error (a usage limit, the network) still spent money and
+      // finished some stages: record them before giving up.
+      await writeFile(paths.report, JSON.stringify({ cmd, error: e.message.split('\n')[0], secs: Math.round((Date.now() - started) / 1000),
+        cost: +spent.cost.toFixed(4), tokens: spent.tokens, stages: report }, null, 2))
+      throw e
     }
 
     const secs = Math.round((Date.now() - started) / 1000)
