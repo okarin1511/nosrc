@@ -140,3 +140,13 @@ bench/approve-e2e.mjs on board: a build without --auto stopped with 7 checks pen
 "a two-player tic-tac-toe where two browser tabs play each other live, the server pushing each move with server-sent events": 31 behaviours, 17 across two tabs, and 25 checks open a second tab. The build reached 30/31 (734s, $2.15) and the rebuild 30/31 ($1.04). The miss has no check: "visibly highlighted" winning squares, where the check compiler compared a background colour the spec never states and the reviewer rejected it.
 
 Both builds polled the server (every 1000ms, then 700ms) even though the spec says the server pushes. No check could tell, because the sentences said "within a few seconds" and black-box checks only see what happens and when. Rewording the two move behaviours to "within 300 milliseconds" made both fail against the polling build. One fix round then added a server-sent events endpoint and an EventSource in the page, and the build passed 31/31 ($0.47; bench/results/tictactoe-live.json). If an app needs push, the spec has to state a latency a person can observe, not name the mechanism.
+
+## Timing checks and flakiness (tictactoe-live)
+
+`bench/flaky.mjs` runs an app's frozen checks repeatedly against a build, with no model calls. The push build of tictactoe-live, which has two "within 300 milliseconds" checks, passed 620/620 check runs over 20 runs idle and 620/620 over 20 runs with all 12 cores busy. Nothing flaked.
+
+The real risk was the other way round: a timed check passing on the wrong mechanism. Against the polling build, the top-left move check passed 0/20, but the center move check passed 3/20, by luck. Timed behaviours (a bound in milliseconds) now run their check three times and must pass all three. With that, the polling build passed 0/20 on both, and the push build still passed 620/620 under load. The stated bound is unchanged.
+
+## Author-decided text (Pancakes)
+
+Quoted text in app.md is the author's decision. `bench/author-text.mjs` reworded the vague Pancakes behaviour to quote ingredients the app never showed ("Buckwheat flour", "Oat milk", "Maple syrup") and rebuilt. The reviewer accepted the check, which asserts all 6 quoted texts. The check failed against the old build and passed after one fix round changed the app's sample data: 42/42, $0.27.
