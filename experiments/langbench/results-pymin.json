@@ -9,7 +9,7 @@
     "chars": 182,
     "buildMs": 0,
     "status": "wrong",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-pymin-1",
+    "dir": "experiments/langbench/out/wordfreq-pymin-1",
     "runMs": 426.84166600000026,
     "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n"
   },
@@ -23,7 +23,7 @@
     "chars": 166,
     "buildMs": 0,
     "status": "wrong",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-pymin-2",
+    "dir": "experiments/langbench/out/wordfreq-pymin-2",
     "runMs": 407.1568330000009,
     "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n"
   },
@@ -37,7 +37,7 @@
     "chars": 233,
     "buildMs": 0,
     "status": "pass",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-pymin-1",
+    "dir": "experiments/langbench/out/primes-pymin-1",
     "runMs": 78.18462499999987
   },
   {
@@ -50,7 +50,7 @@
     "chars": 222,
     "buildMs": 0,
     "status": "pass",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-pymin-2",
+    "dir": "experiments/langbench/out/primes-pymin-2",
     "runMs": 174.92375000000175
   },
   {
@@ -63,7 +63,7 @@
     "chars": 231,
     "buildMs": 0,
     "status": "pass",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-pymin-1",
+    "dir": "experiments/langbench/out/logs-pymin-1",
     "runMs": 1071.1622089999983
   },
   {
@@ -76,7 +76,7 @@
     "chars": 221,
     "buildMs": 0,
     "status": "pass",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-pymin-1",
+    "dir": "experiments/langbench/out/intervals-pymin-1",
     "runMs": 1383.5222919999978
   },
   {
@@ -89,7 +89,7 @@
     "chars": 429,
     "buildMs": 0,
     "status": "pass",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-pymin-1",
+    "dir": "experiments/langbench/out/grid-pymin-1",
     "runMs": 866.8557919999985
   },
   {
@@ -102,7 +102,7 @@
     "chars": 313,
     "buildMs": 0,
     "status": "pass",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-pymin-2",
+    "dir": "experiments/langbench/out/logs-pymin-2",
     "runMs": 973.6553749999985
   },
   {
@@ -115,7 +115,7 @@
     "chars": 204,
     "buildMs": 0,
     "status": "pass",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-pymin-2",
+    "dir": "experiments/langbench/out/collatz-pymin-2",
     "runMs": 2233.5410420000044
   },
   {
@@ -128,7 +128,7 @@
     "chars": 221,
     "buildMs": 0,
     "status": "pass",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-pymin-1",
+    "dir": "experiments/langbench/out/collatz-pymin-1",
     "runMs": 2326.0725410000014
   },
   {
@@ -141,7 +141,7 @@
     "chars": 426,
     "buildMs": 0,
     "status": "pass",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-pymin-2",
+    "dir": "experiments/langbench/out/grid-pymin-2",
     "runMs": 828.1917500000054
   },
   {
@@ -154,7 +154,7 @@
     "chars": 240,
     "buildMs": 0,
     "status": "pass",
-    "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-pymin-2",
+    "dir": "experiments/langbench/out/intervals-pymin-2",
     "runMs": 1457.0413750000007
   }
 ]

@@ -1,0 +1,103 @@
+{
+  "cmd": "build",
+  "secs": 403,
+  "cost": 2.2341,
+  "tokens": 49574,
+  "passed": 41,
+  "total": 42,
+  "stages": [
+    {
+      "stage": 1,
+      "name": "Stage 1: Recipe basics",
+      "behaviours": 8,
+      "generated": true,
+      "rounds": 0,
+      "checksCompiled": 7,
+      "checksRejected": 1,
+      "checkCost": 0.3755,
+      "regressionsIntroduced": 0,
+      "passed": 7,
+      "cumulativePassed": 7,
+      "cumulative": 8,
+      "regressionsRemaining": 0,
+      "secs": 99,
+      "cost": 0.5256
+    },
+    {
+      "stage": 2,
+      "name": "Stage 2: Editing and deleting",
+      "behaviours": 7,
+      "generated": true,
+      "rounds": 0,
+      "checksCompiled": 7,
+      "checksRejected": 0,
+      "checkCost": 0.1967,
+      "regressionsIntroduced": 0,
+      "passed": 7,
+      "cumulativePassed": 14,
+      "cumulative": 15,
+      "regressionsRemaining": 0,
+      "secs": 48,
+      "cost": 0.3356
+    },
+    {
+      "stage": 3,
+      "name": "Stage 3: Search, filter and favourites",
+      "behaviours": 8,
+      "generated": true,
+      "rounds": 0,
+      "checksCompiled": 8,
+      "checksRejected": 0,
+      "checkCost": 0.2631,
+      "regressionsIntroduced": 0,
+      "passed": 8,
+      "cumulativePassed": 22,
+      "cumulative": 23,
+      "regressionsRemaining": 0,
+      "secs": 56,
+      "cost": 0.4029
+    },
+    {
+      "stage": 4,
+      "name": "Stage 4: Weekly meal plan",
+      "behaviours": 10,
+      "generated": true,
+      "rounds": 0,
+      "checksCompiled": 10,
+      "checksRejected": 0,
+      "checkCost": 0.3059,
+      "regressionsIntroduced": 0,
+      "passed": 10,
+      "cumulativePassed": 32,
+      "cumulative": 33,
+      "regressionsRemaining": 0,
+      "secs": 99,
+      "cost": 0.477
+    },
+    {
+      "stage": 5,
+      "name": "Stage 5: Servings and shopping list",
+      "behaviours": 9,
+      "generated": true,
+      "rounds": 0,
+      "checksCompiled": 9,
+      "checksRejected": 0,
+      "checkCost": 0.3026,
+      "regressionsIntroduced": 0,
+      "passed": 9,
+      "cumulativePassed": 41,
+      "cumulative": 42,
+      "regressionsRemaining": 0,
+      "secs": 100,
+      "cost": 0.4931
+    }
+  ],
+  "failing": [
+    {
+      "id": "dadd4f0f",
+      "stage": 1,
+      "text": "Clicking a recipe card \"Pancakes\" opens its detail view showing the heading \"Pancakes\", its ingredients and its instructions.",
+      "error": "no frozen check (it could not be compiled)"
+    }
+  ]
+}

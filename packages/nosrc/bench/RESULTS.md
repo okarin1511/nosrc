@@ -11,9 +11,9 @@ Behaviours passing per stage, scored by the same frozen checks. "build" is `nosr
 | Stage 3: Direct messages | 4/4 | 4/4 | 0/4 | 0/4 | 4/4 |
 | Stage 4: Editing, deleting and reactions | 9/9 | 9/9 | 0/9 | 0/9 | 9/9 |
 | Stage 5: Threads | 7/7 | 7/7 | 0/7 | 0/7 | 7/7 |
-| Stage 6: Unread, search and membership | 9/9 | 9/9 | 0/9 | 2/9 | 8/9 |
-| **all** | **44/45** | **45/45** | **0/45** | **4/45** | **44/45** |
-| time, cost | 411s, $2.19 | 1358s, $1.41 | 65s, $0.25 | 52s, $0.20 | 53s, $0.20 |
+| Stage 6: Unread, search and membership | 9/9 | 9/9 | 0/9 | 1/9 | 8/9 |
+| **all** | **44/45** | **45/45** | **0/45** | **3/45** | **44/45** |
+| time, cost | 411s, $2.19 | 1358s, $1.41 | 65s, $0.25 | 49s, $0.21 | 53s, $0.20 |
 
 - build: 1 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.04 of it compiling checks
 - rebuild: 0 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $0.12 of it compiling checks
@@ -22,14 +22,14 @@ Behaviours passing per stage, scored by the same frozen checks. "build" is `nosr
 
 | stage | build | rebuild | baseline: idea | baseline: app.md | baseline: app.md + names |
 |---|---|---|---|---|---|
-| Stage 1: Core tracking | 8/8 | 8/8 | 0/8 | 2/8 | 5/8 |
+| Stage 1: Core tracking | 8/8 | 8/8 | 0/8 | 3/8 | 5/8 |
 | Stage 2: Editing and removing | 6/6 | 6/6 | 0/6 | 0/6 | 4/6 |
-| Stage 3: Categories | 7/7 | 7/7 | 0/7 | 3/7 | 4/7 |
-| Stage 4: Filtering and search | 6/7 | 6/7 | 0/7 | 0/7 | 4/7 |
-| Stage 5: Budgets | 8/8 | 8/8 | 0/8 | 6/8 | 7/8 |
-| Stage 6: Monthly summary and persistence | 7/7 | 7/7 | 0/7 | 2/7 | 6/7 |
-| **all** | **43/43** | **43/43** | **0/43** | **13/43** | **30/43** |
-| time, cost | 536s, $2.75 | 1280s, $1.70 | 47s, $0.20 | 46s, $0.20 | 41s, $0.19 |
+| Stage 3: Categories | 7/7 | 7/7 | 0/7 | 0/7 | 4/7 |
+| Stage 4: Filtering and search | 6/7 | 6/7 | 0/7 | 4/7 | 4/7 |
+| Stage 5: Budgets | 8/8 | 8/8 | 0/8 | 8/8 | 7/8 |
+| Stage 6: Monthly summary and persistence | 7/7 | 7/7 | 0/7 | 1/7 | 6/7 |
+| **all** | **43/43** | **43/43** | **0/43** | **16/43** | **30/43** |
+| time, cost | 536s, $2.75 | 1280s, $1.70 | 47s, $0.20 | 42s, $0.19 | 41s, $0.19 |
 
 - build: 4 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.16 of it compiling checks
 - rebuild: 4 fix rounds, 0 earlier-stage regressions caught (0 left at the end)
@@ -48,6 +48,20 @@ Behaviours passing per stage, scored by the same frozen checks. "build" is `nosr
 
 - build: 2 fix rounds, 0 earlier-stage regressions caught (0 left at the end), $1.02 of it compiling checks
 - rebuild: 0 fix rounds, 0 earlier-stage regressions caught (0 left at the end)
+
+## Regression proof
+
+bench/regress.mjs rebuilds an example's last stage and, right after generation, adds a script that makes every save a no-op. Only earlier stages' frozen "after reloading" checks cover that.
+
+| app | stage rebuilt | earlier-stage checks broken | left broken | fix rounds | final | cost |
+|---|---|---|---|---|---|---|
+| chat | 6 | 5 | 0 | 1 | 45/45, script removed | $0.36 |
+| finance | 6 | 1 | 0 | 1 | 43/43, script removed | $0.41 |
+| recipes | 5 | 4 | 0 | 1 | 42/42, script removed | $0.39 |
+
+## Approval flow
+
+bench/approve-e2e.mjs on board: a build without --auto stopped with 7 checks pending and 0 frozen; through the approve page 6 were approved and 1 rejected with a note; the next build froze 6, recompiled the rejected one and stopped again; once it was approved the build finished at 7/7. Passed.
 
 ## How to read it
 

@@ -11,7 +11,7 @@
   "runMs": 438.2495409999999,
   "status": "pass",
   "detail": "s 334262\naxi 330633\nhexdv 164734\nsnb 109959\ncg 83093\nqtarg 65953\nhosizayz 55146\nwnki 47469\ngykd 41317\nmdl 36721\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-python-1"
+  "dir": "experiments/langbench/out/wordfreq-python-1"
  },
  {
   "task": "wordfreq",
@@ -25,7 +25,7 @@
   "runMs": 97.98870799999986,
   "status": "pass",
   "detail": "s 334262\naxi 330633\nhexdv 164734\nsnb 109959\ncg 83093\nqtarg 65953\nhosizayz 55146\nwnki 47469\ngykd 41317\nmdl 36721\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-go-1"
+  "dir": "experiments/langbench/out/wordfreq-go-1"
  },
  {
   "task": "wordfreq",
@@ -39,7 +39,7 @@
   "runMs": 292.81058299999995,
   "status": "wrong",
   "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-js-1"
+  "dir": "experiments/langbench/out/wordfreq-js-1"
  },
  {
   "task": "wordfreq",
@@ -53,7 +53,7 @@
   "runMs": 79.282917,
   "status": "wrong",
   "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-rust-1"
+  "dir": "experiments/langbench/out/wordfreq-rust-1"
  },
  {
   "task": "primes",
@@ -67,7 +67,7 @@
   "runMs": 38.90170799999987,
   "status": "pass",
   "detail": "3001134 49999991\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-c-1"
+  "dir": "experiments/langbench/out/primes-c-1"
  },
  {
   "task": "primes",
@@ -81,7 +81,7 @@
   "runMs": 46.40454200000022,
   "status": "pass",
   "detail": "3001134 49999991\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-rust-1"
+  "dir": "experiments/langbench/out/primes-rust-1"
  },
  {
   "task": "primes",
@@ -94,8 +94,8 @@
   "buildMs": 0,
   "runMs": 86.72295900000017,
   "status": "pass",
-  "detail": "file:///Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-js-1/main.js:1\nconst data = require('fs').readFileSync(0, 'utf8').trim();\n             ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES ",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-js-1"
+  "detail": "file://experiments/langbench/out/primes-js-1/main.js:1\nconst data = require('fs').readFileSync(0, 'utf8').trim();\n             ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES ",
+  "dir": "experiments/langbench/out/primes-js-1"
  },
  {
   "task": "primes",
@@ -109,7 +109,7 @@
   "runMs": 78.6410420000002,
   "status": "pass",
   "detail": "3001134 49999991\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-python-1"
+  "dir": "experiments/langbench/out/primes-python-1"
  },
  {
   "task": "grid",
@@ -123,7 +123,7 @@
   "runMs": 56.109292000000096,
   "status": "pass",
   "detail": "4004\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-c-1"
+  "dir": "experiments/langbench/out/grid-c-1"
  },
  {
   "task": "wordfreq",
@@ -137,7 +137,7 @@
   "runMs": 55.89987499999961,
   "status": "pass",
   "detail": "s 334262\naxi 330633\nhexdv 164734\nsnb 109959\ncg 83093\nqtarg 65953\nhosizayz 55146\nwnki 47469\ngykd 41317\nmdl 36721\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-c-1"
+  "dir": "experiments/langbench/out/wordfreq-c-1"
  },
  {
   "task": "grid",
@@ -151,7 +151,7 @@
   "runMs": 45.46491699999979,
   "status": "pass",
   "detail": "4004\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-rust-1"
+  "dir": "experiments/langbench/out/grid-rust-1"
  },
  {
   "task": "grid",
@@ -165,7 +165,7 @@
   "runMs": 82.19549999999981,
   "status": "pass",
   "detail": "4004\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-go-1"
+  "dir": "experiments/langbench/out/grid-go-1"
  },
  {
   "task": "primes",
@@ -179,7 +179,7 @@
   "runMs": 66.219333,
   "status": "pass",
   "detail": "3001134 49999991\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-go-1"
+  "dir": "experiments/langbench/out/primes-go-1"
  },
  {
   "task": "grid",
@@ -192,8 +192,8 @@
   "buildMs": 0,
   "runMs": 90.90525000000025,
   "status": "pass",
-  "detail": "file:///Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-js-1/main.js:1\nconst data = require('fs').readFileSync(0, 'utf8').split('\\n');\n             ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-js-1"
+  "detail": "file://experiments/langbench/out/grid-js-1/main.js:1\nconst data = require('fs').readFileSync(0, 'utf8').split('\\n');\n             ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ",
+  "dir": "experiments/langbench/out/grid-js-1"
  },
  {
   "task": "collatz",
@@ -207,7 +207,7 @@
   "runMs": 25.909499999999753,
   "status": "pass",
   "detail": "3732423 597\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-c-1"
+  "dir": "experiments/langbench/out/collatz-c-1"
  },
  {
   "task": "grid",
@@ -221,7 +221,7 @@
   "runMs": 631.0379169999997,
   "status": "pass",
   "detail": "4004\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-python-1"
+  "dir": "experiments/langbench/out/grid-python-1"
  },
  {
   "task": "collatz",
@@ -235,7 +235,7 @@
   "runMs": 36.11149999999998,
   "status": "pass",
   "detail": "3732423 597\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-go-1"
+  "dir": "experiments/langbench/out/collatz-go-1"
  },
  {
   "task": "collatz",
@@ -249,7 +249,7 @@
   "runMs": 25.259875000000648,
   "status": "pass",
   "detail": "3732423 597\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-rust-1"
+  "dir": "experiments/langbench/out/collatz-rust-1"
  },
  {
   "task": "collatz",
@@ -262,8 +262,8 @@
   "buildMs": 0,
   "runMs": 447.0784169999997,
   "status": "pass",
-  "detail": "file:///Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-js-1/main.js:1\nconst N = parseInt(require(\"fs\").readFileSync(0, \"utf8\").trim(), 10);\n          ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated ",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-js-1"
+  "detail": "file://experiments/langbench/out/collatz-js-1/main.js:1\nconst N = parseInt(require(\"fs\").readFileSync(0, \"utf8\").trim(), 10);\n          ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated ",
+  "dir": "experiments/langbench/out/collatz-js-1"
  },
  {
   "task": "logs",
@@ -277,7 +277,7 @@
   "runMs": 856.6569579999996,
   "status": "pass",
   "detail": "/api/cart 285036 123 19892\n/api/login 284907 123 19852\n/api/orders 286027 123 19753\n/api/pay 285667 123 20186\n/api/search 285783 123 20010\n/api/users 286193 123 20228\n/health 286387 123 20023\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-python-1"
+  "dir": "experiments/langbench/out/logs-python-1"
  },
  {
   "task": "logs",
@@ -291,7 +291,7 @@
   "runMs": 102.20624999999927,
   "status": "pass",
   "detail": "/api/cart 285036 123 19892\n/api/login 284907 123 19852\n/api/orders 286027 123 19753\n/api/pay 285667 123 20186\n/api/search 285783 123 20010\n/api/users 286193 123 20228\n/health 286387 123 20023\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-rust-1"
+  "dir": "experiments/langbench/out/logs-rust-1"
  },
  {
   "task": "intervals",
@@ -305,7 +305,7 @@
   "runMs": 67.71954200000073,
   "status": "pass",
   "detail": "1338141 330349200\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-rust-1"
+  "dir": "experiments/langbench/out/intervals-rust-1"
  },
  {
   "task": "logs",
@@ -319,7 +319,7 @@
   "runMs": 170.11966700000085,
   "status": "pass",
   "detail": "/api/cart 285036 123 19892\n/api/login 284907 123 19852\n/api/orders 286027 123 19753\n/api/pay 285667 123 20186\n/api/search 285783 123 20010\n/api/users 286193 123 20228\n/health 286387 123 20023\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-go-1"
+  "dir": "experiments/langbench/out/logs-go-1"
  },
  {
   "task": "logs",
@@ -332,8 +332,8 @@
   "buildMs": 0,
   "runMs": 200.2462919999998,
   "status": "pass",
-  "detail": "file:///Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-js-1/main.js:1\nconst fs = require('fs');\n           ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES module because it has a '.js' file ex",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-js-1"
+  "detail": "file://experiments/langbench/out/logs-js-1/main.js:1\nconst fs = require('fs');\n           ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES module because it has a '.js' file ex",
+  "dir": "experiments/langbench/out/logs-js-1"
  },
  {
   "task": "intervals",
@@ -347,7 +347,7 @@
   "runMs": 97.65458299999955,
   "status": "pass",
   "detail": "1338141 330349200\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-go-1"
+  "dir": "experiments/langbench/out/intervals-go-1"
  },
  {
   "task": "collatz",
@@ -361,7 +361,7 @@
   "runMs": 1444.3724170000005,
   "status": "pass",
   "detail": "3732423 597\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-python-1"
+  "dir": "experiments/langbench/out/collatz-python-1"
  },
  {
   "task": "intervals",
@@ -375,7 +375,7 @@
   "runMs": 35.35224999999991,
   "status": "pass",
   "detail": "1338141 330349200\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-c-1"
+  "dir": "experiments/langbench/out/intervals-c-1"
  },
  {
   "task": "logs",
@@ -389,7 +389,7 @@
   "runMs": 132.9499999999971,
   "status": "pass",
   "detail": "/api/cart 285036 123 19892\n/api/login 284907 123 19852\n/api/orders 286027 123 19753\n/api/pay 285667 123 20186\n/api/search 285783 123 20010\n/api/users 286193 123 20228\n/health 286387 123 20023\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-c-1"
+  "dir": "experiments/langbench/out/logs-c-1"
  },
  {
   "task": "intervals",
@@ -403,7 +403,7 @@
   "runMs": 1162.2356660000005,
   "status": "pass",
   "detail": "1338141 330349200\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-python-1"
+  "dir": "experiments/langbench/out/intervals-python-1"
  },
  {
   "task": "wordfreq",
@@ -417,7 +417,7 @@
   "runMs": 83.04333400000178,
   "status": "wrong",
   "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-rust-2"
+  "dir": "experiments/langbench/out/wordfreq-rust-2"
  },
  {
   "task": "intervals",
@@ -430,8 +430,8 @@
   "buildMs": 0,
   "runMs": 173.87062499999956,
   "status": "pass",
-  "detail": "file:///Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-js-1/main.js:1\nconst fs = require('fs');\n           ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES module because it has a '.js' fi",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-js-1"
+  "detail": "file://experiments/langbench/out/intervals-js-1/main.js:1\nconst fs = require('fs');\n           ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES module because it has a '.js' fi",
+  "dir": "experiments/langbench/out/intervals-js-1"
  },
  {
   "task": "wordfreq",
@@ -445,7 +445,7 @@
   "runMs": 437.87995800000135,
   "status": "pass",
   "detail": "s 334262\naxi 330633\nhexdv 164734\nsnb 109959\ncg 83093\nqtarg 65953\nhosizayz 55146\nwnki 47469\ngykd 41317\nmdl 36721\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-python-2"
+  "dir": "experiments/langbench/out/wordfreq-python-2"
  },
  {
   "task": "wordfreq",
@@ -459,7 +459,7 @@
   "runMs": 96.83045800000036,
   "status": "pass",
   "detail": "s 334262\naxi 330633\nhexdv 164734\nsnb 109959\ncg 83093\nqtarg 65953\nhosizayz 55146\nwnki 47469\ngykd 41317\nmdl 36721\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-go-2"
+  "dir": "experiments/langbench/out/wordfreq-go-2"
  },
  {
   "task": "wordfreq",
@@ -473,7 +473,7 @@
   "runMs": 289.747374999999,
   "status": "wrong",
   "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-js-2"
+  "dir": "experiments/langbench/out/wordfreq-js-2"
  },
  {
   "task": "wordfreq",
@@ -487,7 +487,7 @@
   "runMs": 56.783666999999696,
   "status": "pass",
   "detail": "s 334262\naxi 330633\nhexdv 164734\nsnb 109959\ncg 83093\nqtarg 65953\nhosizayz 55146\nwnki 47469\ngykd 41317\nmdl 36721\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-c-2"
+  "dir": "experiments/langbench/out/wordfreq-c-2"
  },
  {
   "task": "primes",
@@ -501,7 +501,7 @@
   "runMs": 38.78179200000159,
   "status": "pass",
   "detail": "3001134 49999991\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-c-2"
+  "dir": "experiments/langbench/out/primes-c-2"
  },
  {
   "task": "primes",
@@ -515,7 +515,7 @@
   "runMs": 65.36420799999905,
   "status": "pass",
   "detail": "3001134 49999991\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-go-2"
+  "dir": "experiments/langbench/out/primes-go-2"
  },
  {
   "task": "primes",
@@ -528,8 +528,8 @@
   "buildMs": 0,
   "runMs": 92.5659590000032,
   "status": "pass",
-  "detail": "file:///Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-js-2/main.js:1\nconst data = require('fs').readFileSync(0, 'utf8').trim();\n             ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES ",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-js-2"
+  "detail": "file://experiments/langbench/out/primes-js-2/main.js:1\nconst data = require('fs').readFileSync(0, 'utf8').trim();\n             ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES ",
+  "dir": "experiments/langbench/out/primes-js-2"
  },
  {
   "task": "primes",
@@ -543,7 +543,7 @@
   "runMs": 37.436125000000175,
   "status": "pass",
   "detail": "3001134 49999991\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-rust-2"
+  "dir": "experiments/langbench/out/primes-rust-2"
  },
  {
   "task": "primes",
@@ -557,7 +557,7 @@
   "runMs": 76.390625,
   "status": "pass",
   "detail": "3001134 49999991\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-python-2"
+  "dir": "experiments/langbench/out/primes-python-2"
  },
  {
   "task": "grid",
@@ -571,7 +571,7 @@
   "runMs": 57.596958999998606,
   "status": "pass",
   "detail": "4004\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-c-2"
+  "dir": "experiments/langbench/out/grid-c-2"
  },
  {
   "task": "grid",
@@ -585,7 +585,7 @@
   "runMs": 46.56524999999965,
   "status": "pass",
   "detail": "4004\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-rust-2"
+  "dir": "experiments/langbench/out/grid-rust-2"
  },
  {
   "task": "grid",
@@ -599,7 +599,7 @@
   "runMs": 566.5573750000003,
   "status": "pass",
   "detail": "4004\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-python-2"
+  "dir": "experiments/langbench/out/grid-python-2"
  },
  {
   "task": "collatz",
@@ -613,7 +613,7 @@
   "runMs": 24.22729099999924,
   "status": "pass",
   "detail": "3732423 597\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-c-2"
+  "dir": "experiments/langbench/out/collatz-c-2"
  },
  {
   "task": "grid",
@@ -626,8 +626,8 @@
   "buildMs": 0,
   "runMs": 88.3190829999985,
   "status": "pass",
-  "detail": "file:///Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-js-2/main.js:1\nconst data = require('fs').readFileSync(0, 'utf8').split('\\n');\n             ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-js-2"
+  "detail": "file://experiments/langbench/out/grid-js-2/main.js:1\nconst data = require('fs').readFileSync(0, 'utf8').split('\\n');\n             ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ",
+  "dir": "experiments/langbench/out/grid-js-2"
  },
  {
   "task": "grid",
@@ -641,7 +641,7 @@
   "runMs": 81.63745799999742,
   "status": "pass",
   "detail": "4004\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-go-2"
+  "dir": "experiments/langbench/out/grid-go-2"
  },
  {
   "task": "collatz",
@@ -655,7 +655,7 @@
   "runMs": 44.684250000002066,
   "status": "pass",
   "detail": "3732423 597\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-go-2"
+  "dir": "experiments/langbench/out/collatz-go-2"
  },
  {
   "task": "collatz",
@@ -669,7 +669,7 @@
   "runMs": 24.560750000000553,
   "status": "pass",
   "detail": "3732423 597\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-rust-2"
+  "dir": "experiments/langbench/out/collatz-rust-2"
  },
  {
   "task": "collatz",
@@ -682,8 +682,8 @@
   "buildMs": 0,
   "runMs": 589.9477079999997,
   "status": "pass",
-  "detail": "file:///Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-js-2/main.js:1\nconst data = require('fs').readFileSync(0, 'utf8').trim();\n             ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-js-2"
+  "detail": "file://experiments/langbench/out/collatz-js-2/main.js:1\nconst data = require('fs').readFileSync(0, 'utf8').trim();\n             ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES",
+  "dir": "experiments/langbench/out/collatz-js-2"
  },
  {
   "task": "logs",
@@ -697,7 +697,7 @@
   "runMs": 854.4651670000021,
   "status": "pass",
   "detail": "/api/cart 285036 123 19892\n/api/login 284907 123 19852\n/api/orders 286027 123 19753\n/api/pay 285667 123 20186\n/api/search 285783 123 20010\n/api/users 286193 123 20228\n/health 286387 123 20023\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-python-2"
+  "dir": "experiments/langbench/out/logs-python-2"
  },
  {
   "task": "logs",
@@ -711,7 +711,7 @@
   "runMs": 97.99816700000156,
   "status": "pass",
   "detail": "/api/cart 285036 123 19892\n/api/login 284907 123 19852\n/api/orders 286027 123 19753\n/api/pay 285667 123 20186\n/api/search 285783 123 20010\n/api/users 286193 123 20228\n/health 286387 123 20023\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-rust-2"
+  "dir": "experiments/langbench/out/logs-rust-2"
  },
  {
   "task": "collatz",
@@ -725,7 +725,7 @@
   "runMs": 1411.130541999999,
   "status": "pass",
   "detail": "3732423 597\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-python-2"
+  "dir": "experiments/langbench/out/collatz-python-2"
  },
  {
   "task": "intervals",
@@ -739,7 +739,7 @@
   "runMs": 67.58129099999496,
   "status": "pass",
   "detail": "1338141 330349200\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-rust-2"
+  "dir": "experiments/langbench/out/intervals-rust-2"
  },
  {
   "task": "logs",
@@ -753,7 +753,7 @@
   "runMs": 162.42062499999884,
   "status": "pass",
   "detail": "/api/cart 285036 123 19892\n/api/login 284907 123 19852\n/api/orders 286027 123 19753\n/api/pay 285667 123 20186\n/api/search 285783 123 20010\n/api/users 286193 123 20228\n/health 286387 123 20023\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-go-2"
+  "dir": "experiments/langbench/out/logs-go-2"
  },
  {
   "task": "logs",
@@ -766,8 +766,8 @@
   "buildMs": 0,
   "runMs": 253.4737079999977,
   "status": "pass",
-  "detail": "file:///Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-js-2/main.js:1\nconst fs = require('fs');\n           ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES module because it has a '.js' file ex",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-js-2"
+  "detail": "file://experiments/langbench/out/logs-js-2/main.js:1\nconst fs = require('fs');\n           ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES module because it has a '.js' file ex",
+  "dir": "experiments/langbench/out/logs-js-2"
  },
  {
   "task": "intervals",
@@ -781,7 +781,7 @@
   "runMs": 34.94437499999913,
   "status": "pass",
   "detail": "1338141 330349200\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-c-2"
+  "dir": "experiments/langbench/out/intervals-c-2"
  },
  {
   "task": "intervals",
@@ -795,7 +795,7 @@
   "runMs": 52.56241600000067,
   "status": "pass",
   "detail": "1338141 330349200\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-go-2"
+  "dir": "experiments/langbench/out/intervals-go-2"
  },
  {
   "task": "intervals",
@@ -809,7 +809,7 @@
   "runMs": 1165.9517500000002,
   "status": "pass",
   "detail": "1338141 330349200\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-python-2"
+  "dir": "experiments/langbench/out/intervals-python-2"
  },
  {
   "task": "logs",
@@ -823,7 +823,7 @@
   "runMs": 123.1447909999988,
   "status": "pass",
   "detail": "/api/cart 285036 123 19892\n/api/login 284907 123 19852\n/api/orders 286027 123 19753\n/api/pay 285667 123 20186\n/api/search 285783 123 20010\n/api/users 286193 123 20228\n/health 286387 123 20023\n",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-c-2"
+  "dir": "experiments/langbench/out/logs-c-2"
  },
  {
   "task": "intervals",
@@ -836,8 +836,8 @@
   "buildMs": 0,
   "runMs": 174.75016699999833,
   "status": "pass",
-  "detail": "file:///Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-js-2/main.js:1\nconst fs = require('fs');\n           ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES module because it has a '.js' fi",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-js-2"
+  "detail": "file://experiments/langbench/out/intervals-js-2/main.js:1\nconst fs = require('fs');\n           ^\n\nReferenceError: require is not defined in ES module scope, you can use import instead\nThis file is being treated as an ES module because it has a '.js' fi",
+  "dir": "experiments/langbench/out/intervals-js-2"
  },
  {
   "task": "primes",
@@ -849,7 +849,7 @@
   "chars": 530,
   "buildMs": 767.7593750000005,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-nim-1",
+  "dir": "experiments/langbench/out/primes-nim-1",
   "runMs": 66.73141600000235
  },
  {
@@ -862,7 +862,7 @@
   "chars": 1337,
   "buildMs": 721.8624579999996,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-nim-1",
+  "dir": "experiments/langbench/out/grid-nim-1",
   "runMs": 59.56508400000166
  },
  {
@@ -875,7 +875,7 @@
   "chars": 774,
   "buildMs": 1258.9546659999996,
   "status": "build-fail",
-  "detail": "\u001b[1m/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-codon-1/main.py:8 (9-14): \u001b[1;31merror:\u001b[0m\u001b[1m 'str' object has no attribute 'ptr'\u001b[0m\n╰─ \u001b[1m/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-codon-1/main.py:33 (1-7): \u001b[1;31mer"
+  "detail": "\u001b[1mexperiments/langbench/out/wordfreq-codon-1/main.py:8 (9-14): \u001b[1;31merror:\u001b[0m\u001b[1m 'str' object has no attribute 'ptr'\u001b[0m\n╰─ \u001b[1mexperiments/langbench/out/wordfreq-codon-1/main.py:33 (1-7): \u001b[1;31mer"
  },
  {
   "task": "primes",
@@ -887,7 +887,7 @@
   "chars": 701,
   "buildMs": 3097.3074589999997,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-codon-1",
+  "dir": "experiments/langbench/out/primes-codon-1",
   "runMs": 45.10254200000054
  },
  {
@@ -900,7 +900,7 @@
   "chars": 510,
   "buildMs": 671.1422919999986,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-nim-1",
+  "dir": "experiments/langbench/out/collatz-nim-1",
   "runMs": 27.45445800000016
  },
  {
@@ -913,7 +913,7 @@
   "chars": 1864,
   "buildMs": 723.2270829999998,
   "status": "wrong",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-nim-1",
+  "dir": "experiments/langbench/out/wordfreq-nim-1",
   "runMs": 327.49149999999645,
   "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n"
  },
@@ -927,7 +927,7 @@
   "chars": 1103,
   "buildMs": 3041.6150419999994,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-codon-1",
+  "dir": "experiments/langbench/out/grid-codon-1",
   "runMs": 68.06199999999808
  },
  {
@@ -940,7 +940,7 @@
   "chars": 508,
   "buildMs": 2961.5375000000004,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-codon-1",
+  "dir": "experiments/langbench/out/collatz-codon-1",
   "runMs": 38.895541999998386
  },
  {
@@ -953,7 +953,7 @@
   "chars": 684,
   "buildMs": 3392.4302499999976,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-codon-1",
+  "dir": "experiments/langbench/out/logs-codon-1",
   "runMs": 425.7815410000039
  },
  {
@@ -966,7 +966,7 @@
   "chars": 1045,
   "buildMs": 515.5870409999989,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-nim-1",
+  "dir": "experiments/langbench/out/intervals-nim-1",
   "runMs": 282.13612499999726
  },
  {
@@ -979,7 +979,7 @@
   "chars": 1451,
   "buildMs": 765.2177919999995,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-nim-1",
+  "dir": "experiments/langbench/out/logs-nim-1",
   "runMs": 286.44966600000043
  },
  {
@@ -992,7 +992,7 @@
   "chars": 717,
   "buildMs": 3029.5375000000004,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-codon-1",
+  "dir": "experiments/langbench/out/intervals-codon-1",
   "runMs": 150.40745900000184
  },
  {
@@ -1005,7 +1005,7 @@
   "chars": 583,
   "buildMs": 2946.6601249999985,
   "status": "wrong",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-codon-2",
+  "dir": "experiments/langbench/out/wordfreq-codon-2",
   "runMs": 506.140333000003,
   "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n"
  },
@@ -1019,7 +1019,7 @@
   "chars": 513,
   "buildMs": 698.2184159999997,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-nim-2",
+  "dir": "experiments/langbench/out/primes-nim-2",
   "runMs": 61.141499999997905
  },
  {
@@ -1032,7 +1032,7 @@
   "chars": 1739,
   "buildMs": 519.8169999999991,
   "status": "wrong",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-nim-2",
+  "dir": "experiments/langbench/out/wordfreq-nim-2",
   "runMs": 374.35345800000505,
   "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n"
  },
@@ -1046,7 +1046,7 @@
   "chars": 1427,
   "buildMs": 747.2815840000003,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-nim-2",
+  "dir": "experiments/langbench/out/grid-nim-2",
   "runMs": 59.67754100000457
  },
  {
@@ -1059,7 +1059,7 @@
   "chars": 1226,
   "buildMs": 3071.026999999998,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-codon-2",
+  "dir": "experiments/langbench/out/grid-codon-2",
   "runMs": 83.85350000000471
  },
  {
@@ -1072,7 +1072,7 @@
   "chars": 705,
   "buildMs": 2993.9570840000015,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-codon-2",
+  "dir": "experiments/langbench/out/primes-codon-2",
   "runMs": 50.64758299999812
  },
  {
@@ -1085,7 +1085,7 @@
   "chars": 510,
   "buildMs": 669.5975420000032,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-nim-2",
+  "dir": "experiments/langbench/out/collatz-nim-2",
   "runMs": 26.4779170000038
  },
  {
@@ -1098,7 +1098,7 @@
   "chars": 524,
   "buildMs": 2891.770083000003,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-codon-2",
+  "dir": "experiments/langbench/out/collatz-codon-2",
   "runMs": 40.1997080000001
  },
  {
@@ -1111,7 +1111,7 @@
   "chars": 739,
   "buildMs": 3322.336209000001,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-codon-2",
+  "dir": "experiments/langbench/out/logs-codon-2",
   "runMs": 330.8736659999995
  },
  {
@@ -1124,7 +1124,7 @@
   "chars": 885,
   "buildMs": 485.1182919999992,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-nim-2",
+  "dir": "experiments/langbench/out/intervals-nim-2",
   "runMs": 278.76970900000015
  },
  {
@@ -1137,7 +1137,7 @@
   "chars": 1429,
   "buildMs": 700.2197920000035,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-nim-2",
+  "dir": "experiments/langbench/out/logs-nim-2",
   "runMs": 284.4627079999991
  },
  {
@@ -1150,7 +1150,7 @@
   "chars": 630,
   "buildMs": 2826.1022500000036,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-codon-2",
+  "dir": "experiments/langbench/out/intervals-codon-2",
   "runMs": 155.34908300000097
  },
  {
@@ -1163,7 +1163,7 @@
   "chars": 1166,
   "buildMs": 44.532874999999876,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-cpp-1",
+  "dir": "experiments/langbench/out/grid-cpp-1",
   "runMs": 63.91700000000003
  },
  {
@@ -1176,7 +1176,7 @@
   "chars": 727,
   "buildMs": 20.059916999999587,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-cpp-1",
+  "dir": "experiments/langbench/out/primes-cpp-1",
   "runMs": 41.514625000000024
  },
  {
@@ -1189,7 +1189,7 @@
   "chars": 2271,
   "buildMs": 569.9459580000002,
   "status": "wrong",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-cpp-1",
+  "dir": "experiments/langbench/out/wordfreq-cpp-1",
   "runMs": 1428.4230410000002,
   "detail": "s 334262\naxi 314290\nhexdv 156595\nsnb 104413\ncg 78919\nqtarg 62682\nhosizayz 52349\nwnki 45168\ngykd 39317\nmdl 34894\n"
  },
@@ -1203,7 +1203,7 @@
   "chars": 534,
   "buildMs": 18.23383400000057,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-cpp-1",
+  "dir": "experiments/langbench/out/collatz-cpp-1",
   "runMs": 24.872917000000143
  },
  {
@@ -1216,7 +1216,7 @@
   "chars": 1380,
   "buildMs": 18.462125000000015,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-cpp-1",
+  "dir": "experiments/langbench/out/intervals-cpp-1",
   "runMs": 147.80579100000023
  },
  {
@@ -1229,7 +1229,7 @@
   "chars": 2708,
   "buildMs": 24.14025000000038,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-cpp-1",
+  "dir": "experiments/langbench/out/logs-cpp-1",
   "runMs": 78.26641699999982
  },
  {
@@ -1242,7 +1242,7 @@
   "chars": 1131,
   "buildMs": 19.065833000000566,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/wordfreq-cpp-2",
+  "dir": "experiments/langbench/out/wordfreq-cpp-2",
   "runMs": 92.56554200000028
  },
  {
@@ -1255,7 +1255,7 @@
   "chars": 694,
   "buildMs": 20.811000000001513,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/primes-cpp-2",
+  "dir": "experiments/langbench/out/primes-cpp-2",
   "runMs": 39.78391600000032
  },
  {
@@ -1268,7 +1268,7 @@
   "chars": 1183,
   "buildMs": 18.073707999999897,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/grid-cpp-2",
+  "dir": "experiments/langbench/out/grid-cpp-2",
   "runMs": 58.857208000000355
  },
  {
@@ -1281,7 +1281,7 @@
   "chars": 529,
   "buildMs": 18.05225000000064,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/collatz-cpp-2",
+  "dir": "experiments/langbench/out/collatz-cpp-2",
   "runMs": 25.93591699999979
  },
  {
@@ -1294,7 +1294,7 @@
   "chars": 1360,
   "buildMs": 19.082832999996754,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/intervals-cpp-2",
+  "dir": "experiments/langbench/out/intervals-cpp-2",
   "runMs": 145.94495800000004
  },
  {
@@ -1307,7 +1307,7 @@
   "chars": 2556,
   "buildMs": 16.961833000001207,
   "status": "pass",
-  "dir": "/Users/aseemkhandekar/Documents/Hackerman/nosrc/experiments/langbench/out/logs-cpp-2",
+  "dir": "experiments/langbench/out/logs-cpp-2",
   "runMs": 89.26812500000051
  }
 ]
