@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const dir = join(here, 'results')
 const load = async f => existsSync(join(dir, f)) ? JSON.parse(await readFile(join(dir, f), 'utf8')) : null
-const apps = [...new Set((await readdir(dir)).map(f => f.match(/^(.+)-(build|rebuild|baseline|baseline-spec|baseline-names)\.json$/)?.[1]).filter(Boolean))].sort()
+const apps = [...new Set((await readdir(dir)).map(f => f.match(/^(.+)-(build|rebuild|baseline|baseline-spec|baseline-names|regress)\.json$/)?.[1]).filter(Boolean))].sort()
 
 const cell = (r, n) => {
   const s = r?.stages.find(x => x.stage === n)
@@ -40,6 +40,37 @@ for (const app of apps) {
   }
   if (notes.length) out.push(...notes.map(n => `- ${n}`), '')
 }
+// Variance: the first build plus any bench/variance.mjs runs (<app>-build-<n>.json).
+const files = await readdir(dir)
+const median = xs => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }
+const spread = (xs, f = x => x) => `${f(median(xs))} (${f(Math.min(...xs))}–${f(Math.max(...xs))})`
+const vrows = []
+for (const app of apps) {
+  const runs = [await load(`${app}-build.json`), ...await Promise.all(files.filter(f => new RegExp(`^${app}-build-\\d+\\.json$`).test(f)).sort().map(load))].filter(Boolean)
+  if (runs.length < 2) continue
+  vrows.push(`| ${app} | ${runs.length} | ${runs.map(r => `${r.passed}/${r.total}`).join(', ')} | ${spread(runs.map(r => r.passed / r.total * 100), x => `${Math.round(x)}%`)} | ${spread(runs.map(r => r.secs), x => `${Math.round(x)}s`)} | ${spread(runs.map(r => r.cost), x => `$${x.toFixed(2)}`)} | ${spread(runs.map(r => r.stages.reduce((n, st) => n + st.rounds, 0)))} |`)
+}
+if (vrows.length) {
+  out.push('## Variance across fresh builds', '',
+    'Each run starts from the same app.md (without its names section) in an empty directory: new checks, new code. Run 1 is the build in the table above, made before review and exact names existed. Median (min–max).', '',
+    '| app | runs | passing per run | passing | time | cost | fix rounds |', '|---|---|---|---|---|---|---|', ...vrows, '')
+}
+
+// Regression proof (bench/regress.mjs) and the approval flow (bench/approve-e2e.mjs).
+const regress = (await Promise.all(apps.map(a => load(`${a}-regress.json`)))).filter(Boolean)
+if (regress.length) {
+  out.push('## Regression proof', '',
+    'bench/regress.mjs rebuilds an example\'s last stage and, right after generation, adds a script that makes every save a no-op. Only earlier stages\' frozen "after reloading" checks cover that.', '',
+    '| app | stage rebuilt | earlier-stage checks broken | left broken | fix rounds | final | cost |', '|---|---|---|---|---|---|---|',
+    ...regress.map(r => `| ${r.app} | ${r.stage} | ${r.regressionsCaught} | ${r.regressionsLeft} | ${r.fixRounds} | ${r.passed}/${r.total}${r.sabotageRemoved ? ', script removed' : ''} | $${r.cost.toFixed(2)} |`), '')
+}
+const e2e = await load('approve-e2e.json')
+if (e2e) {
+  const [a, b, c] = e2e.steps
+  out.push('## Approval flow', '',
+    `bench/approve-e2e.mjs on ${e2e.example}: a build without --auto stopped with ${a.pending} checks pending and ${a.frozen} frozen; through the approve page ${b.cards - 1} were approved and 1 rejected with a note; the next build froze ${b.frozen}, recompiled the rejected one and stopped again; once it was approved the build finished at ${c.result}. ${e2e.ok ? 'Passed.' : 'Failed.'}`, '')
+}
+
 if (existsSync(join(here, 'NOTES.md'))) out.push((await readFile(join(here, 'NOTES.md'), 'utf8')).trim())
 await writeFile(join(here, 'RESULTS.md'), `${out.join('\n')}\n`)
 process.stdout.write(out.join('\n') + '\n')
