@@ -1,0 +1,14 @@
+{
+  "from": "recipes-run2",
+  "old": "Clicking a recipe card \"Pancakes\" opens its detail view showing the heading \"Pancakes\", its ingredients and its instructions.",
+  "sentence": "On a fresh visit, clicking the \"Pancakes\" card opens its detail view, which shows the heading \"Pancakes\", the ingredients \"Buckwheat flour\", \"Oat milk\" and \"Maple syrup\", and the instructions \"Whisk everything together and cook small rounds on a hot pan.\"",
+  "checkFrozen": true,
+  "quotedTextInCheck": 6,
+  "quotedText": 6,
+  "checkOnOldBuild": false,
+  "checkOnNewBuild": true,
+  "passed": 42,
+  "total": 42,
+  "fixRounds": 1,
+  "cost": 0.2691
+}
