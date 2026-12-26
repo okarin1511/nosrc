@@ -5,8 +5,8 @@
 You write `app.md`: what the app is, plus behaviours a person would check by using it. nosrc turns
 each behaviour into a frozen, black-box browser check, then has Claude Code build the app and fix it
 until every check passes. You never need to read the generated code, and you can delete it whenever
-you like. Results, the pitch and caveats are in the [repository README](../../README.md) and
-[bench/RESULTS.md](bench/RESULTS.md).
+you like. Results, the pitch and caveats are in the [repository README](https://github.com/okarin1511/nosrc#readme) and
+[bench/RESULTS.md](https://github.com/okarin1511/nosrc/blob/main/packages/nosrc/bench/RESULTS.md).
 
 Requires Node 22+, Claude Code logged in (`claude -p` must work), and `npx playwright install chromium`.
 `NOSRC_MODEL` picks the model (default `sonnet`). Every command that builds spends from your Claude account.

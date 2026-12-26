@@ -1,5 +1,5 @@
 # `make setup` once. Flint lives in its own repo: clone https://github.com/okarin1511/flintlang next to this one.
-.PHONY: setup check
+.PHONY: setup check pack-smoke
 
 setup:
 	npm install
@@ -8,3 +8,7 @@ setup:
 check:
 	node packages/nosrc/bin/nosrc.mjs > /dev/null
 	node --test packages/nosrc/test/*.test.mjs
+
+# Pack nosrc, install the tarball in a temp project and run it through npx (needs Chromium: npx playwright install chromium).
+pack-smoke:
+	node packages/nosrc/scripts/pack-smoke.mjs

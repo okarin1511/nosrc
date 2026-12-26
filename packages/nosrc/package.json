@@ -1,16 +1,30 @@
 {
   "name": "nosrc",
-  "version": "0.0.1",
-  "description": "Your app is its spec. Code is a build artifact.",
+  "version": "0.1.0",
+  "description": "Your app is its spec. Code is a build artifact: app.md is compiled into frozen black-box browser checks, and Claude Code builds the app until they pass.",
   "type": "module",
   "bin": {
     "nosrc": "bin/nosrc.mjs"
   },
+  "files": [
+    "bin/",
+    "lib/",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
     "@playwright/test": "1.66.1"
   },
+  "keywords": ["claude", "claude-code", "spec", "playwright", "code-generation", "ai", "testing"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/okarin1511/nosrc.git",
+    "directory": "packages/nosrc"
+  },
+  "homepage": "https://github.com/okarin1511/nosrc#readme",
+  "bugs": "https://github.com/okarin1511/nosrc/issues",
   "license": "Apache-2.0"
 }
