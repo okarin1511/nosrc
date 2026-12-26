@@ -14,4 +14,5 @@ jobs:
         with:
           node-version: 22
       - run: make setup
+      - run: npx playwright install --with-deps chromium
       - run: make check
