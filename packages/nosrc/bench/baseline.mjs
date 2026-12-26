@@ -50,7 +50,7 @@ const secs = before?.secs ?? Math.round((Date.now() - t0) / 1000)
 const server = await serve(app)
 let results
 try {
-  results = await runChecks(spec.behaviors, join(root, '.nosrc', 'checks'), server.url, join(app, '.shots'))
+  results = await runChecks(spec.behaviors, join(root, '.nosrc', 'checks'), server, join(app, '.shots'))
 } finally {
   server.close()
 }

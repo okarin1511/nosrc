@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { readSpec } from '../lib/spec.mjs'
 import { generate } from '../lib/build.mjs'
 import { compileChecks, readChecks, runChecks, writeProbe } from '../lib/checks.mjs'
-import { serve } from '../lib/serve.mjs'
+import { serve, startAppServer, SERVER } from '../lib/serve.mjs'
 import { expandIdea } from '../lib/new.mjs'
 import { hiddenNames, withNames } from '../lib/names.mjs'
 import { reviewChecks } from '../lib/review.mjs'
@@ -24,6 +24,7 @@ const USAGE = `nosrc — your app is its spec; code is a build artifact.
                              New checks wait for \`nosrc approve\` unless --auto
   nosrc rebuild [dir]        delete the generated code, then build it again from app.md alone
   nosrc names [dir] [--write]  list names the frozen checks use that app.md never states; --write adds them to app.md
+  nosrc serve [dir]          run the built app (its own server.mjs if it has one, data kept in .nosrc/data)
   nosrc approve [dir]        open a local page to approve or reject checks waiting to be frozen
   nosrc review [dir]         re-read every frozen check against its sentence, without the app, and flag wrong ones
   nosrc check [dir] [--app <dir>]   run the frozen checks against the build (or against another app's index.html)`
@@ -86,7 +87,26 @@ async function approve(dir) {
   server.close()
 }
 
+async function serveApp(dir) {
+  const root = resolve(dir)
+  const build = join(root, '.nosrc', 'build')
+  if (!existsSync(join(build, 'index.html'))) throw new Error(`nothing built in ${build}: run nosrc build first`)
+  let app
+  if (existsSync(join(build, SERVER))) {
+    const data = join(root, '.nosrc', 'data')
+    await mkdir(data, { recursive: true })
+    app = await startAppServer(build, { dataDir: data })
+    say(`${SERVER} running at ${app.url} (data in ${data}); Ctrl-C to stop`)
+  } else {
+    app = await serve(build)
+    say(`static app at ${app.url}; Ctrl-C to stop`)
+  }
+  await new Promise(r => process.on('SIGINT', r))
+  await app.close()
+}
+
 async function main([cmd, dir = '.', ...rest]) {
+  if (cmd === 'serve') return serveApp(dir)
   if (cmd === 'approve') return approve(dir)
   if (cmd === 'review') return review(dir)
   if (cmd === 'new') return newApp(dir === '.' ? undefined : dir, rest[0])
@@ -121,7 +141,7 @@ async function main([cmd, dir = '.', ...rest]) {
   const server = await serve(paths.build)
   try {
     if (cmd === 'check') {
-      const results = await runChecks(spec.behaviors, paths.checks, server.url, paths.shots)
+      const results = await runChecks(spec.behaviors, paths.checks, server, paths.shots)
       for (const s of spec.stages) {
         const rs = results.filter(r => r.stage === s.n)
         say(`\n${s.name}: ${rs.filter(r => r.pass).length}/${rs.length}`)
@@ -134,7 +154,7 @@ async function main([cmd, dir = '.', ...rest]) {
       return
     }
 
-    const probe = await writeProbe(join(root, '.nosrc', 'probe'), server.url)
+    const probe = await writeProbe(join(root, '.nosrc', 'probe'), paths.build)
     const preamble = spec.text.slice(0, Math.max(0, spec.text.search(/^## Behaviors\s*$/m)))
     const report = []
     let results = []
@@ -158,7 +178,7 @@ async function main([cmd, dir = '.', ...rest]) {
           await (await import(resolve(process.env.NOSRC_AFTER_GENERATE))).default({ dir: paths.build, stage: stage.n })
         }
       }
-      const c = add(await compileChecks(spec, stage.behaviors, paths, server.url, { auto }))
+      const c = add(await compileChecks(spec, stage.behaviors, paths, server, { auto }))
       if (c.compiled) say(`${auto ? 'froze' : 'compiled'} ${c.compiled} new check${c.compiled > 1 ? 's' : ''} ($${c.cost.toFixed(2)})`)
       for (const r of c.rejected) say(`  ! no check for "${r.text}": ${r.why}`)
       // Names the new checks took from this build go into app.md, so a rebuild (or any other
@@ -183,7 +203,7 @@ async function main([cmd, dir = '.', ...rest]) {
 
       const before = new Set(results.filter(r => r.pass).map(r => r.id))
       for (let round = 0; ; round++) {
-        results = await runChecks(upto, paths.checks, server.url, paths.shots)
+        results = await runChecks(upto, paths.checks, server, paths.shots)
         const failed = results.filter(r => !r.pass)
         const regressed = failed.filter(r => before.has(r.id))
         if (round === 0) row.regressionsIntroduced = regressed.length
