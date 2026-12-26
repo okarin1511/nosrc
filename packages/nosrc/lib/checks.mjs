@@ -9,6 +9,8 @@ import { reviewChecks } from './review.mjs'
 
 const CHECK_TIMEOUT_MS = 20_000
 const PARALLEL = 6
+const TIMED = /\bwithin \d+\s*(?:ms|milliseconds?)\b/i
+const TIMED_RUNS = 3
 const PROBE = join(dirname(fileURLToPath(import.meta.url)), 'probe.mjs')
 
 // A check may only drive the page the way a person would. Anything that could
@@ -280,9 +282,16 @@ export async function runChecks(behaviors, dir, app, shots) {
         const file = join(dir, `${b.id}.mjs`)
         if (!existsSync(file)) { results[i] = { ...b, pass: false, error: 'no frozen check (it could not be compiled)', nocheck: true }; continue }
         const shot = join(shots, `${b.id}.png`)
-        const r = await runCheck(browser, file, app, shot)
-        await r.context.close()
-        await r.done()
+        // A sentence with a time bound in milliseconds must hold every time: a slower
+        // mechanism (polling) can meet the bound by luck once, rarely three times in a row.
+        const tries = TIMED.test(b.text) ? TIMED_RUNS : 1
+        let r
+        for (let t = 1; t <= tries; t++) {
+          r = await runCheck(browser, file, app, shot)
+          await r.context.close()
+          await r.done()
+          if (!r.pass) { if (tries > 1) r.error = `failed on run ${t} of ${tries} (timed behaviour): ${r.error}`; break }
+        }
         results[i] = { ...b, pass: r.pass, error: r.error, shot }
       }
     }))

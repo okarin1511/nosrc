@@ -1,0 +1,11 @@
+{
+  "app": "tictactoe-live",
+  "runs": 20,
+  "load": "12 busy cores",
+  "secs": 111,
+  "checks": 31,
+  "allPassedRuns": 20,
+  "checkRuns": 620,
+  "checkPasses": 620,
+  "flaky": []
+}
