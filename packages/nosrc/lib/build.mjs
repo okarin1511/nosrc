@@ -18,6 +18,9 @@ The look is part of the product: make it polished and deliberate, not a default 
 Use real, accessible HTML: buttons are <button>, fields have labels, sections and lists
 have headings or aria-labels that match the spec's names, dialogs use role="dialog".
 
+Text in double quotes in app.md is decided by its author: labels, headings, messages and sample
+data. The app shows exactly that text. When a check fails because the app shows something other
+than a quoted text (different sample data, a different label), change the app to the quoted text.
 Frozen checks, when given, are the contract. Use the exact visible text, labels and roles
 they rely on. Never change the spec or the checks. Do not write tests or a README.
 When done, reply with one line saying what you did.`

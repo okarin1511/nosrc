@@ -9,6 +9,8 @@ and would an app that gets the sentence wrong fail it? Flag a check when its own
 assertions contradict the sentence (expecting a row to match a search it cannot match, a total
 that the arithmetic does not give, an order the sentence reverses), or when it asserts something
 the sentence and spec do not say and a correct app could reasonably differ on.
+Text quoted in the sentence is decided by the app's author, even when the rest of the spec never
+mentions it: a check asserting quoted text is correct, not over-specified.
 Do not flag locator style, element roles or names, or extra setup steps.
 
 Reply with only JSON: [{"id": "<id>", "why": "<one sentence>"}], or [] when every check is right.`
