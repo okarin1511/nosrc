@@ -25,10 +25,16 @@ Reply with only the markdown, no preamble and no code fences, in exactly this sh
 ### Stage 2: <name>
 ...
 
-Scope: a web app that runs entirely in the browser, single user per browser. Persistence is
-localStorage. No accounts, passwords, email, payments, real-time sync, external APIs or network.
+Scope: by default a web app that runs entirely in the browser, single user per browser, with
+localStorage for persistence. No accounts, passwords, email, payments, external APIs or network.
 If the idea is multi-user (chat, teams), the app ships with a few named sample people and a
 visible "current user" switcher, and everything happens in one browser.
+Only when the idea itself asks for data shared between browsers or tabs (two tabs see each other's
+messages, a shared list), the app includes a tiny local server that ships with it: say so in the
+description, keep it to one machine, and write a few behaviours with two browser tabs, named
+"the first tab" and "the second tab", for example "After "Bob" sends "Hi" in the second tab, the
+first tab shows "Hi" within a few seconds". Each tab picks its own current user.
+In that case, a fresh visit means a fresh server with no data.
 
 Behaviours, 30 to 50 in total, 4 to 6 stages:
 - Stage 1 is the minimal working core: 6 to 10 behaviours that make the app usable on its own.
@@ -44,7 +50,7 @@ Behaviours, 30 to 50 in total, 4 to 6 stages:
 - No implementation details: no localStorage, HTML elements, CSS, ids, frameworks or file names.
   Role words a person would use (button, field, link, tab, checkbox, heading, list) are fine.
 - Nothing that depends on the current date or time, randomness, timers, clipboard, files,
-  drag and drop, or two browsers at once. Numbers and dates the person types are fine.
+  or drag and drop; two tabs only as described above. Numbers and dates the person types are fine.
 - Each behaviour checks one thing and does not depend on another behaviour having run.
 - Include a couple of "after reloading the page" persistence behaviours and a few edge cases
   (empty input rejected, nothing found, deleting the last item).`
