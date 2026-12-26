@@ -11,10 +11,15 @@ and the frozen checks say whether the result still behaves the same.
 
 `nosrc new` writes that `app.md` for you from a one-line idea.
 
-```sh
-npx nosrc new "build an open-source team chat app like Slack" chat   # app.md: pages, data, 45 behaviours in 6 stages
-npx nosrc build chat                                                  # stage by stage, until every behaviour passes
-```
+![A real session: nosrc new writes app.md from one line, nosrc build goes stage by stage to 45/45](docs/demo/session.svg)
+
+That session, sped up: `nosrc new "build an open-source team chat app like Slack" chat`, then
+`nosrc build chat --auto`, which took 824s and $2.95 ([cast](docs/demo/session.cast)). These are
+screenshots of the app it built, each taken where a frozen check ended:
+
+| a message sent | reactions from two people | a thread reply |
+|---|---|---|
+| ![](docs/demo/chat-message.png) | ![](docs/demo/chat-reactions.png) | ![](docs/demo/chat-thread.png) |
 
 ## Results on three one-line prompts
 
