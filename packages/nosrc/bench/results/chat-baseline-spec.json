@@ -1,9 +1,9 @@
 {
   "idea": "build an open-source team chat app like Slack",
-  "secs": 52,
-  "cost": 0.2032,
-  "tokens": 8358,
-  "passed": 4,
+  "secs": 49,
+  "cost": 0.2055,
+  "tokens": 8087,
+  "passed": 3,
   "total": 45,
   "stages": [
     {
@@ -39,7 +39,7 @@
     {
       "stage": 6,
       "name": "Stage 6: Unread, search and membership",
-      "passed": 2,
+      "passed": 1,
       "behaviours": 9
     }
   ]
