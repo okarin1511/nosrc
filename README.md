@@ -92,7 +92,10 @@ screenshots.
 
 ## Limits
 
-- Static, single-user web apps that keep their data in localStorage. No backend, accounts or network yet.
+- Web apps that keep their data in localStorage, or, when the idea needs it, ship a tiny local
+  `server.mjs` (plain Node, no packages) so two tabs share data. That case has been measured once:
+  a chat where two tabs see each other's messages reached 38/40, and 40/40 on rebuild. No accounts,
+  external services or deployment.
 - A wrong check that gets frozen is worse than none, because the fix loop bends the app to pass it.
   That is why the review and approval steps exist.
 - A vague behaviour can end up with no check at all. Write sentences that quote what a person sees.

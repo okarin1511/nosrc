@@ -16,6 +16,7 @@ Requires Node 22+, Claude Code logged in (`claude -p` must work), and `npx playw
 ```
 nosrc new "<idea>" <dir>         write dir/app.md from a one-line idea: pages, data, 30-50 behaviours in stages
 nosrc build [dir] [--auto]       build stage by stage; stops when a stage's new checks need approval, unless --auto
+nosrc serve [dir]                run the built app (with its server.mjs, if it has one)
 nosrc approve [dir]              a page on 127.0.0.1: approve or reject each new check (screenshot, sentence, steps)
 nosrc rebuild [dir]              delete the generated code, build again from app.md alone (checks stay frozen)
 nosrc check [dir] [--app <dir>]  run the frozen checks against the build, or against any other index.html app
@@ -99,6 +100,9 @@ node bench/report.mjs                                     # bench/results/*.json
 
 ## Limits
 
-Static web apps only (HTML, CSS and JavaScript, state in localStorage), one browser, no backend.
+Web apps in plain HTML, CSS and JavaScript with state in localStorage, or with a tiny `server.mjs` when
+the spec needs data shared between tabs: plain Node, no packages, listening on `PORT`, data under
+`DATA_DIR`. Each check gets its own fresh server, and checks can open a second tab with `newPage()`.
+`nosrc serve` runs the built app. No accounts, external services or deployment.
 Builds are not deterministic; the frozen checks are what stays fixed. A wrong frozen check forces a
 wrong app, which is why review and approval exist.
