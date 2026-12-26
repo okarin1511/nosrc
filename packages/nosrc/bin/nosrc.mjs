@@ -10,7 +10,7 @@ import { serve, startAppServer, SERVER } from '../lib/serve.mjs'
 import { expandIdea } from '../lib/new.mjs'
 import { hiddenNames, withNames } from '../lib/names.mjs'
 import { reviewChecks } from '../lib/review.mjs'
-import { approveServer, pendingChecks } from '../lib/approve.mjs'
+import { approveServer, pendingChecks, uncheckedBehaviours } from '../lib/approve.mjs'
 import { spawn } from 'node:child_process'
 
 const FIX_ROUNDS = Number(process.env.NOSRC_FIX_ROUNDS ?? 3)
@@ -77,11 +77,12 @@ async function review(dir) {
 
 async function approve(dir) {
   const root = resolve(dir)
-  const paths = { checks: join(root, '.nosrc', 'checks'), pending: join(root, '.nosrc', 'pending') }
+  const paths = { checks: join(root, '.nosrc', 'checks'), pending: join(root, '.nosrc', 'pending'), spec: join(root, 'app.md') }
   const waiting = await pendingChecks(paths)
-  if (!waiting.length) return say('no checks are waiting for approval')
+  const gaps = await uncheckedBehaviours(paths)
+  if (!waiting.length && !gaps.length) return say('no checks are waiting for approval and every behaviour has a check')
   const server = await approveServer(paths)
-  say(`${waiting.length} check${waiting.length > 1 ? 's' : ''} to approve at ${server.url}\nverdicts go to ${join(paths.checks, 'approvals.json')}; press Ctrl-C when done, then run nosrc build again`)
+  say(`${waiting.length} check${waiting.length === 1 ? '' : 's'} to approve and ${gaps.length} behaviour${gaps.length === 1 ? '' : 's'} with no check at ${server.url}\nverdicts go to ${join(paths.checks, 'approvals.json')}; press Ctrl-C when done, then run nosrc build again`)
   if (process.platform === 'darwin' && !process.env.NOSRC_NO_OPEN) spawn('open', [server.url], { stdio: 'ignore', detached: true }).unref()
   await new Promise(r => process.on('SIGINT', r))
   server.close()
@@ -170,7 +171,9 @@ async function main([cmd, dir = '.', ...rest]) {
 
         const frozen = async () => readChecks(upto.filter(b => existsSync(join(paths.checks, `${b.id}.mjs`))), paths.checks)
         const context = { dir: paths.build, stage, probe, checksDir: paths.checks, shots: paths.shots }
-        if (!(built && known?.key === key && (known.passed || known.awaiting))) {
+        // A stage built before whose behaviours changed (a sentence reworded, one added) is not
+      // regenerated up front: its checks run first and only failures go to a fix round.
+      if (!(built && known && (known.key === key ? (known.passed || known.awaiting) : true))) {
           say(built ? 'extending the app…' : 'generating the app…')
           add(await generate(spec, { ...context, fresh: !built, checks: await frozen() }))
           row.generated = true
@@ -243,6 +246,8 @@ async function main([cmd, dir = '.', ...rest]) {
       say(`${r.name.slice(0, 38).padEnd(38)} ${`${r.passed}/${r.behaviours}`.padStart(6)} ${`${r.cumulativePassed}/${r.cumulative}`.padStart(11)} ${String(r.rounds).padStart(7)} ${`${r.secs}s`.padStart(6)} ${`$${r.cost.toFixed(2)}`.padStart(7)}`)
     }
     const passed = results.filter(r => r.pass).length
+    const gaps = results.filter(r => r.nocheck).length
+    if (gaps) say(`\n${gaps} behaviour${gaps > 1 ? 's have' : ' has'} no check: run \`nosrc approve ${dir}\` to reword ${gaps > 1 ? 'them' : 'it'} or write the check by hand`)
     say(`\n${passed}/${results.length} behaviours pass · ${secs}s · ${spent.tokens.toLocaleString()} output tokens · $${spent.cost.toFixed(2)} · app at ${paths.build}/index.html`)
     await writeFile(paths.report, JSON.stringify({ cmd, secs, cost: +spent.cost.toFixed(4), tokens: spent.tokens, passed, total: results.length, stages: report,
       failing: results.filter(r => !r.pass).map(r => ({ id: r.id, stage: r.stage, text: r.text, error: r.error })) }, null, 2))
