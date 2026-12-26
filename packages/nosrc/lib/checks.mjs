@@ -149,11 +149,21 @@ export async function compileChecks(spec, behaviors, paths, app, { auto = true }
     rejected = await freeze(rejected)
   }
   out.rejected = rejected
+  await recordUnchecked(paths, rejected)
   out.pending = waiting()
   return out
 }
 
-const sourceHash = s => createHash('sha1').update(s).digest('hex').slice(0, 8)
+// Behaviours whose check was rejected twice have no check at all. Their reasons are
+// kept in .nosrc/unchecked.json so `nosrc approve` can hand them to a person.
+async function recordUnchecked(paths, rejected) {
+  const file = join(paths.checks, '..', 'unchecked.json')
+  const known = existsSync(file) ? JSON.parse(await readFile(file, 'utf8')) : {}
+  for (const b of rejected) known[b.id] = { text: b.text, stage: b.stage, why: b.why }
+  await writeFile(file, `${JSON.stringify(known, null, 2)}\n`)
+}
+
+export const sourceHash = s => createHash('sha1').update(s).digest('hex').slice(0, 8)
 
 // A pending check is run once against the current build, so the person
 // approving it sees what it did: PASS or the failure, and the page at the end.
