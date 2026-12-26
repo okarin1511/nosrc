@@ -1,0 +1,13 @@
+{
+  "app": "recipes",
+  "stage": 5,
+  "seeded": "sync.js makes localStorage.setItem a no-op",
+  "regressionsCaught": 4,
+  "regressionsLeft": 0,
+  "fixRounds": 1,
+  "passed": 42,
+  "total": 42,
+  "sabotageRemoved": true,
+  "secs": 57,
+  "cost": 0.3906
+}

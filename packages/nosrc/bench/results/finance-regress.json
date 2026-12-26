@@ -1,0 +1,13 @@
+{
+  "app": "finance",
+  "stage": 6,
+  "seeded": "sync.js makes localStorage.setItem a no-op",
+  "regressionsCaught": 1,
+  "regressionsLeft": 0,
+  "fixRounds": 1,
+  "passed": 43,
+  "total": 43,
+  "sabotageRemoved": true,
+  "secs": 50,
+  "cost": 0.407
+}
