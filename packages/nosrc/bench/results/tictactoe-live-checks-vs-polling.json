@@ -1,0 +1,42 @@
+{
+  "app": "tictactoe-live",
+  "runs": 20,
+  "load": "idle",
+  "secs": 360,
+  "checks": 31,
+  "allPassedRuns": 0,
+  "checkRuns": 620,
+  "checkPasses": 563,
+  "flaky": [
+    {
+      "id": "27d16e17",
+      "text": "After \"Alice\" (X) clicks the top-left square in the first tab, the second tab shows \"X\" in its top-left square within 300 milliseconds, without reloading.",
+      "passed": 0,
+      "errors": [
+        "expect(locator).toHaveText(expected) failed |  | Locator:  getByRole('grid', { name: 'Board', exact: true }).getByRole('button').first()",
+        "expect(locator).toHaveText(expected) failed |  | Locator:  getByRole('grid', { name: 'Board', exact: true }).getByRole('button').first()",
+        "expect(locator).toHaveText(expected) failed |  | Locator:  getByRole('grid', { name: 'Board', exact: true }).getByRole('button').first()"
+      ]
+    },
+    {
+      "id": "e03f5abf",
+      "text": "After \"Bob\" (O) clicks the center square in the second tab, the first tab shows \"O\" in its center square and the status line \"Alice's turn (X)\" within 300 milliseconds.",
+      "passed": 3,
+      "errors": [
+        "expect(locator).toHaveText(expected) failed |  | Locator:  getByRole('grid', { name: 'Board', exact: true }).getByRole('button').nth(4)",
+        "expect(locator).toHaveText(expected) failed |  | Locator:  getByRole('grid', { name: 'Board', exact: true }).getByRole('button').nth(4)",
+        "expect(locator).toHaveText(expected) failed |  | Locator:  getByRole('grid', { name: 'Board', exact: true }).getByRole('button').nth(4)"
+      ]
+    },
+    {
+      "id": "16ad4f52",
+      "text": "The three winning squares of a won game are visibly highlighted and the squares of a draw are not.",
+      "passed": 0,
+      "errors": [
+        "expect(received).toBe(expected) // Object.is equality |  | Expected: true",
+        "expect(received).toBe(expected) // Object.is equality |  | Expected: true",
+        "expect(received).toBe(expected) // Object.is equality |  | Expected: true"
+      ]
+    }
+  ]
+}
