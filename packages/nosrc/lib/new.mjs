@@ -34,7 +34,8 @@ messages, a shared list), the app includes a tiny local server that ships with i
 description, keep it to one machine, and write a few behaviours with two browser tabs, named
 "the first tab" and "the second tab", for example "After "Bob" sends "Hi" in the second tab, the
 first tab shows "Hi" within a few seconds". Each tab picks its own current user.
-In that case, a fresh visit means a fresh server with no data.
+In that case, a fresh visit means a fresh server with no data. If the idea asks for live updates
+(a game, a shared board), say in the description that the server pushes changes to open tabs.
 
 Behaviours, 30 to 50 in total, 4 to 6 stages:
 - Stage 1 is the minimal working core: 6 to 10 behaviours that make the app usable on its own.

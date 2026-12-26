@@ -11,7 +11,8 @@ Only if the spec says the app has a local server (data shared between browsers o
 write server.mjs: plain Node with node: modules only, no packages. It listens on process.env.PORT
 (host 127.0.0.1), serves the static files in its own directory, keeps data in memory or in files
 under process.env.DATA_DIR, and exposes a same-origin JSON API under /api/. The page talks to it
-with fetch and polls (about once a second) for changes from other tabs. nosrc starts a fresh
+with fetch. For changes from other tabs it polls about once a second or, when the spec asks
+for live updates, listens with EventSource to a server-sent events endpoint under /api/. nosrc starts a fresh
 server for every check, so the server must start in well under a second with no data.
 The look is part of the product: make it polished and deliberate, not a default template.
 Use real, accessible HTML: buttons are <button>, fields have labels, sections and lists
