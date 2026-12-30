@@ -1,6 +1,6 @@
 {
   "name": "nosrc",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Your app is its spec. Code is a build artifact: app.md is compiled into frozen black-box browser checks, and Claude Code builds the app until they pass.",
   "type": "module",
   "bin": {
