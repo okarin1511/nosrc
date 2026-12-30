@@ -75,9 +75,14 @@ npx nosrc build habits                                # stops after each stage's
 npx nosrc approve habits                              # a local page: screenshot, sentence and steps per check
 npx nosrc build habits                                # freezes what you approved, carries on
 npx nosrc rebuild habits                              # delete the code, build again from app.md alone
+npx nosrc status habits                               # each behaviour's state and the total spent, no model calls
 ```
 
-`nosrc build --auto` freezes checks without asking you (the benchmarks use it). `nosrc check` reruns
+`nosrc build --auto` freezes checks without asking you (the benchmarks use it). `nosrc build --budget 5`
+stops cleanly once about $5 is spent, and the next build carries on where it stopped. To change an
+app, edit `app.md` and build again: `nosrc status` shows which behaviours are new, removed, failing or
+waiting for approval before anything is spent, and unchanged stages are not regenerated
+([details](packages/nosrc/README.md#changing-an-app)). `nosrc check` reruns
 every frozen check with no model calls, which is fast enough for CI; there is a GitHub Actions example
 in [packages/nosrc/README.md](packages/nosrc/README.md#check-in-ci). The app ends up in
 `habits/.nosrc/build/index.html`.
@@ -116,7 +121,8 @@ screenshots.
 - A wrong check that gets frozen is worse than none, because the fix loop bends the app to pass it.
   That is why the review and approval steps exist.
 - A vague behaviour can end up with no check at all. Write sentences that quote what a person sees.
-- Every run spends real money on your Claude account. Builds are not deterministic; the frozen checks
+- Every run spends real money on your Claude account; `--budget` caps a build, approximately (a
+  single Claude run can overshoot its cap by a few cents). Builds are not deterministic; the frozen checks
   are what stays fixed.
 
 ## Also in this repo
