@@ -142,6 +142,8 @@ async function main([cmd, dir = '.', ...rest]) {
   const spec = await readSpec(paths.spec)
   if (!spec.behaviors.length) throw new Error('app.md has no "## Behaviors" list, so nothing can be checked')
 
+  // Read before anything runs: what an edited app.md is about to cost.
+  const changes = cmd === 'build' ? changeSummary(await appStatus(spec, paths)) : ''
   if (cmd === 'rebuild') await rm(paths.build, { recursive: true, force: true })
   await mkdir(join(root, '.nosrc'), { recursive: true })
   const prior = existsSync(paths.state) ? JSON.parse(await readFile(paths.state, 'utf8')) : {}
@@ -181,6 +183,7 @@ async function main([cmd, dir = '.', ...rest]) {
       return
     }
 
+    if (changes) say(changes)
     const probe = await writeProbe(join(root, '.nosrc', 'probe'), paths.build)
     const report = []
     let results = []
