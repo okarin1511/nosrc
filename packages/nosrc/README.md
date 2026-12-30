@@ -15,10 +15,13 @@ Requires Node 22+, Claude Code logged in (`claude -p` must work), and `npx playw
 
 ```
 nosrc new "<idea>" <dir>         write dir/app.md from a one-line idea: pages, data, 30-50 behaviours in stages
-nosrc build [dir] [--auto]       build stage by stage; stops when a stage's new checks need approval, unless --auto
+nosrc build [dir] [--auto] [--budget <usd>]
+                                 build stage by stage; stops when a stage's new checks need approval, unless --auto,
+                                 and, with --budget, once about that much is spent
 nosrc serve [dir]                run the built app (with its server.mjs, if it has one)
 nosrc approve [dir]              a page on 127.0.0.1: approve or reject each new check (screenshot, sentence, steps)
-nosrc rebuild [dir]              delete the generated code, build again from app.md alone (checks stay frozen)
+nosrc rebuild [dir] [--budget <usd>]   delete the generated code, build again from app.md alone (checks stay frozen)
+nosrc status [dir]               each behaviour's state, what changed in app.md, total spent; no model calls
 nosrc check [dir] [--app <dir>]  run the frozen checks against the build, or against any other index.html app
 nosrc review [dir]               an app-blind reviewer re-reads every frozen check against its sentence
 nosrc names [dir] [--write]      names the checks rely on that app.md doesn't state; --write adds them to app.md
@@ -55,6 +58,54 @@ quote what you want ("shows the ingredients "Buckwheat flour" and "Oat milk""). 
 
 A behaviour with a time bound in milliseconds ("within 300 milliseconds") has its check run three
 times, and it must pass every time, so a slower mechanism can't pass by luck.
+
+## Changing an app
+
+Edit `app.md` and build again. A behaviour's check is keyed by its sentence, so a stage whose
+behaviours didn't change is skipped, an added or reworded behaviour gets a new check, and a removed
+one has its check deleted. A changed stage isn't regenerated up front: its checks run first, and only
+the failures go to a fix round. `nosrc status` shows where things stand before you spend anything.
+For example, after adding a behaviour to stage 1 of the chat app and deleting one from stage 2
+(abridged):
+
+```
+$ nosrc status chat
+Huddle: 45 behaviours in 6 stages · $2.95 spent on builds so far
+
+Stage 1: Core messaging (changed since the last build)
+  ✓ After sending "First" and then "Second" in "general", "First" appears above "Second".
+  ✗ After sending "Hello team" and reloading the page, "Hello team" is still shown in "general".  (failed in the last run)
+  + After typing "Ping" in the "Message" field and clicking "Send", "Ping" is shown.  (new: the next build compiles a check)
+...
+no longer in app.md, so the next build deletes its check:
+  - After clicking "New channel", typing "design" in the "Channel name" field ...
+
+44 frozen (43 passing, 1 failing) · 1 new · 1 removed · no model calls
+```
+
+Each behaviour is passing or failing (its frozen check, in the last build or `nosrc check`), waiting
+for approval, without a check (rejected twice, with the reason), or new. Before its first model
+call, `nosrc build` prints what changed in one line:
+
+```
+since the last build: 1 behaviour needs a check; 1 check is deleted (no longer in app.md); stages 1, 2, 3, 4, 5, 6 changed and run again
+```
+
+A stage's key covers every behaviour up to it, so a change in stage 1 reruns the checks of every
+later stage too.
+
+## Spending limits
+
+`nosrc build --budget 5` stops the build once about $5 is spent, across every Claude run in it: each
+run's own cap is lowered to what is left, and no run starts once it is spent. A run can overshoot
+its cap by a few cents, so treat the budget as approximate. A stopped build exits 3, keeps every
+finished stage and frozen check, and throws away a check or review that was cut short. The next
+`nosrc build` resumes at the stage that was cut short, and goes straight to its checks if its code
+was already generated. `.nosrc/state.json`
+keeps the total spent on the app across builds, and `nosrc status` prints it.
+
+Exit codes for `build` and `rebuild`: 0 every behaviour passes, 1 some fail or have no check, 2 new
+checks wait for `nosrc approve`, 3 the budget is spent.
 
 ## Check in CI
 
@@ -109,7 +160,7 @@ For each stage:
 app.md                     the only source file
 .nosrc/checks/*.mjs        frozen checks (commit these)
 .nosrc/checks/approvals.json   your verdicts (commit this)
-.nosrc/state.json          which stages are built and passing (commit this)
+.nosrc/state.json          which stages are built and passing, and the total spent (commit this)
 .nosrc/build/              generated app (gitignored, disposable)
 .nosrc/pending/            checks waiting for approval, with screenshots
 .nosrc/shots/              a screenshot per behaviour from the last run
