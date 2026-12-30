@@ -19,7 +19,8 @@ The `npm` environment on GitHub only accepts `v*` tags and waits for the maintai
 ## Each release
 
 1. Bump the version in `packages/nosrc/package.json` (`npm version patch --no-git-tag-version`
-   from `packages/nosrc`), commit and push.
+   from `packages/nosrc`), move the `Unreleased` entries in `CHANGELOG.md` under the new version,
+   commit and push.
 2. Create a GitHub release tagged `v<version>` and publish it.
 3. The workflow checks that the tag matches, runs `make check` and `make pack-smoke`, then waits for
    approval on the `npm` environment before `npm publish`.
