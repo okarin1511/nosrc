@@ -10,6 +10,7 @@ import { expandIdea } from '../lib/new.mjs'
 import { hiddenNames, withNames } from '../lib/names.mjs'
 import { reviewChecks } from '../lib/review.mjs'
 import { approveServer, pendingChecks, uncheckedBehaviours } from '../lib/approve.mjs'
+import { appStatus, formatStatus, changeSummary } from '../lib/status.mjs'
 import { spawn } from 'node:child_process'
 
 const FIX_ROUNDS = Number(process.env.NOSRC_FIX_ROUNDS ?? 3)
@@ -25,6 +26,8 @@ const USAGE = `nosrc — your app is its spec; code is a build artifact.
   nosrc serve [dir]          run the built app (its own server.mjs if it has one, data kept in .nosrc/data)
   nosrc approve [dir]        open a local page to approve or reject checks waiting to be frozen
   nosrc review [dir]         re-read every frozen check against its sentence, without the app, and flag wrong ones
+  nosrc status [dir]         each behaviour: frozen and passing, failing, waiting for approval, no check, or new;
+                             what changed in app.md since the last build, and the total spent so far. No model calls
   nosrc check [dir] [--app <dir>]   run the frozen checks against the build, or another app, with no model calls (CI);
                                     exits 1 if any behaviour fails or has no check`
 
@@ -87,6 +90,15 @@ async function approve(dir) {
   server.close()
 }
 
+async function status(dir) {
+  const root = resolve(dir)
+  const nosrc = join(root, '.nosrc')
+  const paths = { checks: join(nosrc, 'checks'), pending: join(nosrc, 'pending'), state: join(nosrc, 'state.json'), report: join(nosrc, 'report.json') }
+  if (!existsSync(join(root, 'app.md'))) throw new Error(`no app.md in ${root}`)
+  const spec = await readSpec(join(root, 'app.md'))
+  say(formatStatus(spec, await appStatus(spec, paths)))
+}
+
 async function serveApp(dir) {
   const root = resolve(dir)
   const build = join(root, '.nosrc', 'build')
@@ -109,6 +121,7 @@ async function main([cmd, dir = '.', ...rest]) {
   if (cmd === 'serve') return serveApp(dir)
   if (cmd === 'approve') return approve(dir)
   if (cmd === 'review') return review(dir)
+  if (cmd === 'status') return status(dir)
   if (cmd === 'new') return newApp(dir === '.' ? undefined : dir, rest[0])
   if (cmd === 'names') return names(dir.startsWith('--') ? '.' : dir, [dir, ...rest].includes('--write'))
   if (!['build', 'rebuild', 'check'].includes(cmd)) return say(USAGE)
