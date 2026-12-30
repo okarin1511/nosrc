@@ -131,12 +131,17 @@ async function main([cmd, dir = '.', ...rest]) {
 
   if (cmd === 'rebuild') await rm(paths.build, { recursive: true, force: true })
   await mkdir(join(root, '.nosrc'), { recursive: true })
-  const state = cmd !== 'rebuild' && existsSync(paths.state) ? JSON.parse(await readFile(paths.state, 'utf8')) : {}
+  const prior = existsSync(paths.state) ? JSON.parse(await readFile(paths.state, 'utf8')) : {}
+  // A rebuild forgets which stages were built, not what building them cost.
+  const state = cmd === 'rebuild' ? { spent: prior.spent } : prior
   state.stages ??= {}
   const auto = rest.includes('--auto') || process.env.NOSRC_AUTO === '1'
   const started = Date.now()
   const spent = { tokens: 0, cost: 0 }
   const add = r => { spent.tokens += r.tokens; spent.cost += r.cost; return r }
+  // state.json keeps the total spent on builds of this app, across every build and rebuild.
+  const priorSpent = state.spent ?? 0
+  const save = () => writeFile(paths.state, JSON.stringify({ ...state, spent: +(priorSpent + spent.cost).toFixed(4) }, null, 2))
 
   const server = await serve(paths.build)
   try {
@@ -203,7 +208,7 @@ async function main([cmd, dir = '.', ...rest]) {
         // Without --auto, new checks are frozen only once a person approves them.
         if (c.pending) {
           state.stages[stage.n] = { key, passed: false, awaiting: true }
-          await writeFile(paths.state, JSON.stringify(state, null, 2))
+          await save()
           say(`\n${c.pending} new check${c.pending > 1 ? 's' : ''} for "${stage.name}" wait for approval: run \`nosrc approve ${dir}\`, then build again (or build with --auto to freeze checks unreviewed).`)
           process.exitCode = 2
           return
@@ -237,11 +242,12 @@ async function main([cmd, dir = '.', ...rest]) {
         })
         report.push(row)
         state.stages[stage.n] = { key, passed: results.every(r => r.pass) }
-        await writeFile(paths.state, JSON.stringify(state, null, 2))
+        await save()
       }
     } catch (e) {
       // A build stopped by an error (a usage limit, the network) still spent money and
       // finished some stages: record them before giving up.
+      await save()
       await writeFile(paths.report, JSON.stringify({ cmd, error: e.message.split('\n')[0], secs: Math.round((Date.now() - started) / 1000),
         cost: +spent.cost.toFixed(4), tokens: spent.tokens, stages: report }, null, 2))
       throw e
