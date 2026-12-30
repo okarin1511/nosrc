@@ -62,7 +62,7 @@ times, and it must pass every time, so a slower mechanism can't pass by luck.
 ## Changing an app
 
 Edit `app.md` and build again. A behaviour's check is keyed by its sentence, so a stage whose
-behaviours didn't change is skipped, an added or reworded behaviour gets a new check, and a removed
+behaviours didn't change is not regenerated (its checks still run), an added or reworded behaviour gets a new check, and a removed
 one has its check deleted. A changed stage isn't regenerated up front: its checks run first, and only
 the failures go to a fix round. `nosrc status` shows where things stand before you spend anything.
 For example, after adding a behaviour to stage 1 of the chat app and deleting one from stage 2
