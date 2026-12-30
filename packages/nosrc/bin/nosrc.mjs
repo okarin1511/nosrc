@@ -158,7 +158,7 @@ async function main([cmd, dir = '.', ...rest]) {
       const passed = results.length - failed.length
       say(`\n${passed}/${results.length} behaviours pass · ${((Date.now() - started) / 1000).toFixed(1)}s · no model calls`)
       await writeFile(paths.report, JSON.stringify({ cmd, stages: stageSummary(spec, results), passed, total: results.length,
-        failing: failed.map(r => ({ id: r.id, stage: r.stage, text: r.text, error: r.error })) }, null, 2))
+        passing: results.filter(r => r.pass).map(r => r.id), failing: failed.map(r => ({ id: r.id, stage: r.stage, text: r.text, error: r.error })) }, null, 2))
       if (failed.length) process.exitCode = 1
       return
     }
@@ -257,7 +257,7 @@ async function main([cmd, dir = '.', ...rest]) {
     if (gaps) say(`\n${gaps} behaviour${gaps > 1 ? 's have' : ' has'} no check: run \`nosrc approve ${dir}\` to reword ${gaps > 1 ? 'them' : 'it'} or write the check by hand`)
     say(`\n${passed}/${results.length} behaviours pass · ${secs}s · ${spent.tokens.toLocaleString()} output tokens · $${spent.cost.toFixed(2)} · app at ${paths.build}/index.html`)
     await writeFile(paths.report, JSON.stringify({ cmd, secs, cost: +spent.cost.toFixed(4), tokens: spent.tokens, passed, total: results.length, stages: report,
-      failing: results.filter(r => !r.pass).map(r => ({ id: r.id, stage: r.stage, text: r.text, error: r.error })) }, null, 2))
+      passing: results.filter(r => r.pass).map(r => r.id), failing: results.filter(r => !r.pass).map(r => ({ id: r.id, stage: r.stage, text: r.text, error: r.error })) }, null, 2))
     if (passed < results.length) process.exitCode = 1
   } finally {
     server.close()
