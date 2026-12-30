@@ -1,53 +1,28 @@
 # Releasing nosrc to npm
 
-The package is `packages/nosrc`, published as `nosrc` (the name was free on npm when 0.1.0 was prepared).
-Only a maintainer with the npm account can publish.
+The package is `packages/nosrc`, published as [`nosrc`](https://www.npmjs.com/package/nosrc).
+0.1.0 was published by hand. Every later release is published by `.github/workflows/release.yml`
+with npm trusted publishing: GitHub Actions proves who it is to npm with OIDC, so no npm token is
+stored anywhere and nobody needs to run `npm publish` locally.
 
-## Once
+## Once (done by the maintainer on npmjs.com)
 
-```sh
-npm login                 # the account that will own the package
-npm whoami                # check it
-```
+On https://www.npmjs.com/package/nosrc/access, under **Trusted Publisher**, choose **GitHub Actions**:
 
-Turn on two-factor auth for publishing in the npm account settings.
+- Organization or user: `okarin1511`
+- Repository: `nosrc`
+- Workflow filename: `release.yml`
+- Environment name: `npm`
+
+The `npm` environment on GitHub only accepts `v*` tags and waits for the maintainer's approval.
 
 ## Each release
 
-From the repo root, on an up-to-date `main` with a clean tree:
-
-```sh
-git pull --rebase
-npm install
-make check                # unit tests and the CLI loads
-make pack-smoke           # packs nosrc, installs the tarball in a temp project, runs it through npx
-```
-
-Bump the version (0.1.0 is already set for the first release; for later ones pick patch, minor or major):
-
-```sh
-cd packages/nosrc
-npm version patch --no-git-tag-version
-cd ../..
-git commit -am "nosrc <new version>"
-```
-
-Look at exactly what will be published. It should be LICENSE, README.md, bin/ and lib/: no examples,
-bench results or `.nosrc` folders.
-
-```sh
-cd packages/nosrc
-npm pack --dry-run
-```
-
-Publish and tag:
-
-```sh
-npm publish --access public          # from packages/nosrc; asks for the 2FA code
-cd ../..
-git tag nosrc-v$(node -p "require('./packages/nosrc/package.json').version")
-git push && git push --tags
-```
+1. Bump the version in `packages/nosrc/package.json` (`npm version patch --no-git-tag-version`
+   from `packages/nosrc`), commit and push.
+2. Create a GitHub release tagged `v<version>` and publish it.
+3. The workflow checks that the tag matches, runs `make check` and `make pack-smoke`, then waits for
+   approval on the `npm` environment before `npm publish`.
 
 Check it from a clean directory:
 
