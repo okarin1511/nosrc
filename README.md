@@ -2,6 +2,14 @@
 
 **Your app is its spec. Code is a build artifact.**
 
+[![npm](https://img.shields.io/npm/v/nosrc)](https://www.npmjs.com/package/nosrc)
+[![CI](https://github.com/okarin1511/nosrc/actions/workflows/ci.yml/badge.svg)](https://github.com/okarin1511/nosrc/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+```sh
+npx nosrc new "a team chat app like Slack" chat && npx nosrc build chat
+```
+
 You describe an app in one Markdown file, `app.md`: what it is, its pages, and a list of behaviours a
 person could check by using it ("After sending "Hello team" and reloading the page, "Hello team" is
 still shown"). nosrc turns each behaviour into a browser check without looking at any code, freezes
