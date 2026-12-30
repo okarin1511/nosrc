@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 import { readFile, writeFile, rm, mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
-import { readSpec } from '../lib/spec.mjs'
+import { readSpec, stageKey } from '../lib/spec.mjs'
 import { generate } from '../lib/build.mjs'
 import { compileChecks, readChecks, runChecks, writeProbe } from '../lib/checks.mjs'
 import { serve, startAppServer, SERVER } from '../lib/serve.mjs'
@@ -15,7 +14,6 @@ import { spawn } from 'node:child_process'
 
 const FIX_ROUNDS = Number(process.env.NOSRC_FIX_ROUNDS ?? 3)
 const say = s => process.stdout.write(`${s}\n`)
-const hash = s => createHash('sha1').update(s).digest('hex').slice(0, 8)
 
 const USAGE = `nosrc — your app is its spec; code is a build artifact.
 
@@ -166,14 +164,13 @@ async function main([cmd, dir = '.', ...rest]) {
     }
 
     const probe = await writeProbe(join(root, '.nosrc', 'probe'), paths.build)
-    const preamble = spec.text.slice(0, Math.max(0, spec.text.search(/^## Behaviors\s*$/m)))
     const report = []
     let results = []
     try {
       for (const stage of spec.stages) {
         const t0 = Date.now(), c0 = spent.cost
         const upto = spec.behaviors.filter(b => b.stage <= stage.n)
-        const key = hash(preamble + upto.map(b => b.id).join())
+        const key = stageKey(spec, stage.n)
         const built = existsSync(join(paths.build, 'index.html'))
         const known = state.stages[stage.n]
         const row = { stage: stage.n, name: stage.name, behaviours: stage.behaviors.length, generated: false, rounds: 0 }

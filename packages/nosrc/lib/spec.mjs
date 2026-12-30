@@ -26,6 +26,13 @@ export function parseSpec(text) {
   return { text, hash: hash(text), stages: kept, behaviors: kept.flatMap(s => s.behaviors) }
 }
 
+// What a stage's build depends on: the text above "## Behaviors" and every behaviour up to
+// and including that stage. A build skips a stage whose key has not changed since it passed.
+export function stageKey(spec, n) {
+  const preamble = spec.text.slice(0, Math.max(0, spec.text.search(/^## Behaviors\s*$/m)))
+  return hash(preamble + spec.behaviors.filter(b => b.stage <= n).map(b => b.id).join())
+}
+
 export async function readSpec(path) {
   return parseSpec(await readFile(path, 'utf8'))
 }

@@ -19,3 +19,13 @@ test('behaviour ids depend only on the sentence', () => {
   const b = parseSpec('# Other\n## Behaviors\n### S\n- same\n').behaviors[0]
   assert.equal(a.id, b.id)
 })
+
+test('a stage key changes with the text above the behaviours and with its own or earlier behaviours only', async () => {
+  const { stageKey } = await import('../lib/spec.mjs')
+  const base = parseSpec('# A\n\n## Behaviors\n### One\n- a\n### Two\n- b\n')
+  const later = parseSpec('# A\n\n## Behaviors\n### One\n- a\n### Two\n- b\n- c\n')
+  const intro = parseSpec('# A, reworded\n\n## Behaviors\n### One\n- a\n### Two\n- b\n')
+  assert.equal(stageKey(base, 1), stageKey(later, 1))
+  assert.notEqual(stageKey(base, 2), stageKey(later, 2))
+  assert.notEqual(stageKey(base, 1), stageKey(intro, 1))
+})
