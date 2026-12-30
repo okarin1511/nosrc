@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Smoke test of the published package without publishing it: npm pack, install
 // the tarball into an empty project in a temp dir, and run the installed `nosrc`
-// through npx. No model calls: it checks the CLI starts, `nosrc names` reads an
-// example, and `nosrc check` runs the board example's frozen checks in Chromium
+// through npx. No model calls: it checks the CLI starts, `nosrc names` and `nosrc status`
+// read an example, and `nosrc check` runs the board example's frozen checks in Chromium
 // (against a blank page, so 0 of 7 must pass).
 //
 //   node scripts/pack-smoke.mjs
@@ -35,6 +35,8 @@ try {
   await cp(join(pkg, 'examples', 'board', '.nosrc', 'checks'), join(board, '.nosrc', 'checks'), { recursive: true })
   assert.match(run('npx', ['--no-install', 'nosrc', 'names', board], project), /names? the checks rely on/)
   process.stdout.write('ok: nosrc names reads the board example\n')
+  assert.match(run('npx', ['--no-install', 'nosrc', 'status', board], project), /7 frozen \(7 not in the last run\) · no model calls/)
+  process.stdout.write('ok: nosrc status reads the board example\n')
 
   const blank = join(project, 'blank')
   await mkdir(blank)
