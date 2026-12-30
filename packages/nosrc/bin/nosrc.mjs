@@ -12,6 +12,7 @@ import { reviewChecks } from '../lib/review.mjs'
 import { approveServer, pendingChecks, uncheckedBehaviours } from '../lib/approve.mjs'
 import { appStatus, formatStatus, changeSummary } from '../lib/status.mjs'
 import { spawn } from 'node:child_process'
+import { setBudget, spentSoFar, BudgetSpent } from '../lib/claude.mjs'
 
 const FIX_ROUNDS = Number(process.env.NOSRC_FIX_ROUNDS ?? 3)
 const say = s => process.stdout.write(`${s}\n`)
@@ -19,9 +20,11 @@ const say = s => process.stdout.write(`${s}\n`)
 const USAGE = `nosrc — your app is its spec; code is a build artifact.
 
   nosrc new "<idea>" <dir>   write dir/app.md from a one-line idea: pages, data, staged behaviours
-  nosrc build [dir] [--auto] build stage by stage until every behaviour passes; earlier stages' checks keep running.
-                             New checks wait for \`nosrc approve\` unless --auto
-  nosrc rebuild [dir]        delete the generated code, then build it again from app.md alone
+  nosrc build [dir] [--auto] [--budget <usd>]
+                             build stage by stage until every behaviour passes; earlier stages' checks keep running.
+                             New checks wait for \`nosrc approve\` unless --auto. --budget stops the build cleanly
+                             once about that much is spent (exit 3); the next build carries on where it stopped
+  nosrc rebuild [dir] [--budget <usd>]   delete the generated code, then build it again from app.md alone
   nosrc names [dir] [--write]  list names the frozen checks use that app.md never states; --write adds them to app.md
   nosrc serve [dir]          run the built app (its own server.mjs if it has one, data kept in .nosrc/data)
   nosrc approve [dir]        open a local page to approve or reject checks waiting to be frozen
@@ -142,6 +145,10 @@ async function main([cmd, dir = '.', ...rest]) {
   const spec = await readSpec(paths.spec)
   if (!spec.behaviors.length) throw new Error('app.md has no "## Behaviors" list, so nothing can be checked')
 
+  const budgetAt = rest.indexOf('--budget')
+  const budget = budgetAt >= 0 ? Number(rest[budgetAt + 1]) : Infinity
+  if (!(budget > 0)) throw new Error('--budget takes a number of dollars greater than 0, for example --budget 5')
+  setBudget(budget)
   // Read before anything runs: what an edited app.md is about to cost.
   const changes = cmd === 'build' ? changeSummary(await appStatus(spec, paths)) : ''
   if (cmd === 'rebuild') await rm(paths.build, { recursive: true, force: true })
@@ -156,7 +163,7 @@ async function main([cmd, dir = '.', ...rest]) {
   const add = r => { spent.tokens += r.tokens; spent.cost += r.cost; return r }
   // state.json keeps the total spent on builds of this app, across every build and rebuild.
   const priorSpent = state.spent ?? 0
-  const save = () => writeFile(paths.state, JSON.stringify({ ...state, spent: +(priorSpent + spent.cost).toFixed(4) }, null, 2))
+  const save = () => writeFile(paths.state, JSON.stringify({ ...state, spent: +(priorSpent + spentSoFar()).toFixed(4) }, null, 2))
 
   const server = await serve(paths.build)
   try {
@@ -184,6 +191,7 @@ async function main([cmd, dir = '.', ...rest]) {
     }
 
     if (changes) say(changes)
+    if (budget < Infinity) say(`budget: $${budget.toFixed(2)} for this build`)
     const probe = await writeProbe(join(root, '.nosrc', 'probe'), paths.build)
     const report = []
     let results = []
@@ -201,10 +209,13 @@ async function main([cmd, dir = '.', ...rest]) {
         const context = { dir: paths.build, stage, probe, checksDir: paths.checks, shots: paths.shots }
         // A stage built before whose behaviours changed (a sentence reworded, one added) is not
       // regenerated up front: its checks run first and only failures go to a fix round.
-      if (!(built && known && (known.key === key ? (known.passed || known.awaiting) : true))) {
+      if (!(built && known && (known.key === key ? (known.passed || known.awaiting || known.generated) : true))) {
           say(built ? 'extending the app…' : 'generating the app…')
           add(await generate(spec, { ...context, fresh: !built, checks: await frozen() }))
           row.generated = true
+          // A build stopped after this point (its budget spent, an error) resumes at the checks.
+          state.stages[stage.n] = { key, passed: false, generated: true }
+          await save()
           // Bench hook: a module that edits the fresh build (bench/regress.mjs seeds a regression with it).
           if (process.env.NOSRC_AFTER_GENERATE) {
             await (await import(resolve(process.env.NOSRC_AFTER_GENERATE))).default({ dir: paths.build, stage: stage.n })
@@ -261,6 +272,17 @@ async function main([cmd, dir = '.', ...rest]) {
         await save()
       }
     } catch (e) {
+      if (e instanceof BudgetSpent) {
+        // Not a failure: every finished stage and every frozen check is kept, and the next
+        // build starts at the stage that was cut short.
+        await save()
+        const stoppedAt = spec.stages[report.length]
+        await writeFile(paths.report, JSON.stringify({ cmd, stopped: 'budget', budget, secs: Math.round((Date.now() - started) / 1000),
+          cost: +spentSoFar().toFixed(4), tokens: spent.tokens, stages: report }, null, 2))
+        say(`\nstopped: ${e.message} during "${stoppedAt.name}". ${report.length} of ${spec.stages.length} stages finished.\nRun \`nosrc build ${dir}\` again (with a new --budget, or none) to carry on from there.`)
+        process.exitCode = 3
+        return
+      }
       // A build stopped by an error (a usage limit, the network) still spent money and
       // finished some stages: record them before giving up.
       await save()

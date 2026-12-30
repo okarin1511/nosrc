@@ -27,7 +27,7 @@ export async function appStatus(spec, paths) {
     const built = !known ? 'not built'
       : known.key !== stageKey(spec, s.n) ? 'changed since the last build'
         : known.awaiting ? 'waiting for approval'
-          : known.passed ? 'passed' : 'failed'
+          : known.passed ? 'passed' : known.generated ? 'stopped part-way (the next build resumes at its checks)' : 'failed'
     return {
       n: s.n, name: s.name, built,
       behaviors: s.behaviors.map(b => {
